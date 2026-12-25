@@ -1,6 +1,6 @@
 Package: mintyr
 Title: Grouped and Nested Data Pipelines Built on 'data.table'
-Version: 0.2.3
+Version: 0.2.4
 Authors@R: c(
     person("Guo Meng", , , "tony2015116@163.com", role = c("aut", "cre", "cph"))
   )
@@ -26,6 +26,7 @@ Imports:
     utils,
     writexl
 Suggests: 
+    bit64,
     knitr,
     rmarkdown,
     testthat (>= 3.0.0)

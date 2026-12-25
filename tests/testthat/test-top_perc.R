@@ -26,7 +26,7 @@ test_that("top_perc statistics match desc_stats on the selected records", {
   sel <- data.table::as.data.table(res$data)
   sel[, trait := variable]                 # `variable` is reserved in desc_stats()
   ref <- desc_stats(sel, cols = "value", by = c("am", "trait"),
-                    stats = c("n", "mean", "sd", "cv", "skew"))
+                    stats = c("n", "mean", "sd", "cv", "skew"), names_from = NULL)
   expect_identical(names(res$stat), c("am", "variable", "n", "mean", "sd", "cv", "skew",
                                       "selection"))
   expect_equal(res$stat$mean, ref$mean[match(paste(res$stat$am, res$stat$variable),

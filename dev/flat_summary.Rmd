@@ -9,188 +9,186 @@ editor_options:
 library(testthat)
 ```
 
-`desc_stats()` summarises numeric columns by group, with optional totals, report-ready text (`"{mean} ± {sd}"`) and a wide report layout. `top_perc()` describes the best (or worst) X% of records per group, and `format_digits()` formats numbers for tables.
+`desc_stats()` summarises numeric columns by group, or counts records, as a wide table: report-ready text (`"{mean} ± {sd}"`) with totals, or plain numbers. `top_perc()` describes the best (or worst) X% of records per group, and `format_digits()` formats numbers for tables.
 
 # Descriptive statistics by group: `desc_stats()`
 
 ```{r function-desc_stats}
-#' Descriptive Statistics by Group, with an Optional Total Row
+#' Descriptive Statistics by Group, as a Wide Table
 #'
 #' @description
-#' `desc_stats()` computes descriptive statistics for numeric columns, overall
-#' or by group, in one tidy table (one row per group x variable, or one row
-#' per group in wide shape). The statistic sets follow
-#' `rstatix::get_summary_stats()`. An optional total row gives the
-#' statistics of every variable over all records; results can be returned
-#' as numbers or as report-ready text such as `"26.66 ± 4.51"`.
+#' `desc_stats()` summarises numeric columns, overall or by group, or counts
+#' records, in one call with four main arguments: `data`, `cols`, `by` and
+#' `stats`. By default it returns a report table of `"mean ± sd"`, one row per
+#' group and one column per variable, with a total row. With statistic names in
+#' `stats` it returns plain numbers for further computation. `names_from` turns
+#' the table around or gives the long shape.
 #'
 #' @param data A `data.frame` or `data.table`. It is never modified.
-#' @param cols Numeric columns to summarise, as names or indices. Default
-#'   `NULL`: every numeric column not in `by`.
-#' @param by Grouping column(s), as names or indices. Default `NULL`. Must not
-#'   be named `variable` or `value`.
-#' @param type Preset set of statistics (ignored when `stats` or `fmt` is
-#'   given):
+#' @param cols Numeric columns to summarise, as names or column numbers.
+#'   Default `NULL`: every numeric column not in `by`. Not needed when only
+#'   records are counted (`count`, `prop_row`, `prop_col`, `prop_all`).
+#' @param by Grouping column(s), as names or column numbers. Default `NULL`.
+#'   Must not be named `variable` or like a requested statistic.
+#' @param stats What to show, one of:
 #'   \describe{
-#'     \item{`"full"`}{n, min, max, median, q1, q3, iqr, mad, mean, sd, se, ci,
-#'       cv, skew, kurt}
-#'     \item{`"common"` (default)}{n, min, max, median, iqr, mean, sd, se, ci}
-#'     \item{`"robust"`}{n, median, iqr}
-#'     \item{`"five_number"`}{n, min, q1, median, q3, max}
-#'     \item{`"mean_sd"`, `"mean_se"`}{n, mean and sd / se}
-#'     \item{`"mean_ci"`}{n, mean, ci_low, ci_high}
-#'     \item{`"median_iqr"`, `"median_mad"`}{n, median and iqr / mad}
-#'     \item{`"quantile"`}{n and the quantiles given by `probs`}
-#'     \item{`"mean"`, `"median"`}{n and the mean / median}
+#'     \item{text templates}{e.g. `"{mean} ± {sd}"` (default),
+#'       `"{mean:1} ({n})"` or `c(N = "{n}", CV = "{cv:1\%}")`, see
+#'       *Templates*.}
+#'     \item{statistic names}{e.g. `c("n", "mean", "sd", "q2.5")`, in the order
+#'       wanted, see *Statistics*. The numbers are not rounded.}
+#'     \item{one preset}{`"common"` (n, min, max, median, iqr, mean, sd, se,
+#'       ci), `"full"` (`common` plus q1, q3, mad, cv, skew, kurt), `"robust"`
+#'       (n, median, iqr), `"five_number"` (n, min, q1, median, q3, max),
+#'       `"mean_sd"`, `"mean_se"`, `"mean_ci"` (n, mean and sd / se / ci_low,
+#'       ci_high), `"median_iqr"` or `"median_mad"` (n, median and iqr / mad).}
 #'   }
-#' @param stats Optional character vector of statistics, overriding `type`:
-#'   any of `"n"`, `"n_miss"`, `"min"`, `"max"`, `"mean"`, `"median"`,
-#'   `"q1"`, `"q3"`, `"iqr"`, `"mad"`, `"sd"`, `"se"`, `"ci"`, `"ci_low"`,
-#'   `"ci_high"`, `"cv"`, `"skew"`, `"kurt"` and `"quantile"`, in the order
-#'   wanted.
-#' @param total Logical. If `TRUE`, add totals following one rule: across
-#'   groups the statistics are recomputed on all records, across variables
-#'   only counts are added up (different variables are not one quantity).
+#' @param names_from What becomes the columns:
 #'   \itemize{
-#'     \item **Total row** (with `by`): an extra group whose `by` columns hold
-#'       `total_label`; every variable is summarised over all records, so its
-#'       `n` is the sum of the group `n`.
-#'     \item **Total variable / column** (with two or more variables, when
-#'       `n` or `n_miss` is requested or a `fmt` template uses only counts):
-#'       an extra variable
-#'       `total_label`, last, whose `n` / `n_miss` are the sums over the
-#'       variables in each row; its other statistics are `NA`, and in wide
-#'       shape its empty columns are dropped. A count-only wide table thus
-#'       gets row and column totals, as `janitor::adorn_totals()`.
+#'     \item `"variable"` (default): one column per variable, one row per group.
+#'     \item one or more of the `by` columns, as names or column numbers of
+#'       `data`: one column per group, one row per variable. Whatever is not in
+#'       `names_from` stays in the rows. With several entries, e.g.
+#'       `c("variable", "sex")`, the column names are joined with `sep`.
+#'     \item `NULL`: the long shape, one row per group x variable and one
+#'       column per statistic.
 #'   }
-#'   Without `by` only the total variable is added. Default `FALSE`.
-#' @param total_label Label of the total row and the total variable. Default
-#'   `"Total"`. Must not already occur in a `by` column or as a variable name
-#'   (or label).
-#' @param min_n Minimum number of (non-missing) values a group needs for its
-#'   statistics to be reported. Groups with fewer values keep `n` / `n_miss`
-#'   but all other statistics are `NA`, so that e.g. the SD of a farm with
-#'   two animals is not mistaken for a reliable figure. Default `1`.
-#' @param probs Probabilities for `"quantile"`; output columns are named
-#'   `q0`, `q25`, `q2.5`, ... Default `c(0, 0.25, 0.5, 0.75, 1)`.
-#' @param conf_level Confidence level of `ci`. Default `0.95`.
-#' @param na_rm Logical. If `TRUE` (default) missing values are removed
-#'   before computing statistics, and `n` counts the non-missing values. If
-#'   `FALSE`, any missing value makes the statistics `NA` and `n` counts all
-#'   values.
-#' @param digits `NULL` (default, no rounding), one non-negative integer for
-#'   all variables, or a named vector per variable, optionally with one
-#'   unnamed default: `c(2, adg = 0, bf = 1)` rounds `adg` to 0, `bf` to 1
-#'   and every other variable to 2 decimals (variables without a value are
-#'   not rounded). The counts `n` / `n_miss` are integers. With `fmt`, these
-#'   are the decimals of placeholders without their own `{stat:d}` (default
-#'   2).
-#' @param fmt `NULL` (default) or a character vector of templates that turn
-#'   the statistics into report-ready text, e.g. `"{mean} ± {sd}"`. Each
-#'   template becomes one text column, replacing the numeric statistics;
-#'   name the elements to name the columns (default: the template without
-#'   braces, e.g. `"mean ± sd"`). Placeholders:
-#'   \itemize{
-#'     \item `{stat}` — any statistic listed in `stats` (except
-#'       `"quantile"`), with `digits` decimals (counts without decimals).
-#'     \item `{stat:d}` — with `d` decimals, e.g. `{mean:1}`.
-#'     \item `{stat:d\%}` — multiplied by 100 and followed by `\%`, e.g.
-#'       `{cv:1\%}`.
-#'     \item `{q2.5}`, `{q97.5}`, ... — percentiles (`{q1}` / `{q3}` are the
-#'       quartiles).
+#' @param ... Further options, by name:
+#'   \describe{
+#'     \item{`total`}{Add totals? Default `TRUE` for text with `by`, otherwise
+#'       `FALSE`. See *Totals*.}
+#'     \item{`total_label`}{Label of the totals, default `"Total"`. Must not
+#'       already occur in a `by` column or as a variable name (or label).}
+#'     \item{`digits`}{Decimals: one whole number for all variables, or a named
+#'       vector per variable, optionally with one unnamed default, e.g.
+#'       `c(2, adg = 0, bf = 1)`. For numbers the default is no rounding, for
+#'       templates it is 2, used by placeholders without their own `{stat:d}`.}
+#'     \item{`labels`}{Named character vector of display names for the
+#'       variables, e.g. `c(adg = "ADG (g)")`.}
+#'     \item{`min_n`}{Groups with fewer non-missing values keep their counts
+#'       but all other statistics are `NA`, so that e.g. the SD of a farm with
+#'       two animals is not mistaken for a reliable figure. Default `1`.}
+#'     \item{`conf_level`}{Confidence level of `ci`, default `0.95`.}
+#'     \item{`na_rm`}{If `TRUE` (default) missing values are removed and `n`
+#'       counts the non-missing values. If `FALSE`, any missing value makes the
+#'       statistics `NA` and `n` counts all values.}
+#'     \item{`sep`}{Separator in column names such as `mpg_mean`, default
+#'       `"_"`.}
+#'     \item{`out_type`}{`"dt"` (default) for a `data.table`, `"df"` for a
+#'       `data.frame`.}
+#'     \item{`type`, `fmt`, `probs`, `shape`}{Arguments of mintyr <= 0.2.3,
+#'       still accepted: `type` is a preset (also `"mean"`, `"median"` and
+#'       `"quantile"`, which include `n`), `fmt` holds templates (without
+#'       automatic total), `probs` the probabilities of `"quantile"`, and
+#'       `shape = "long"` / `"wide"` stands for `names_from = NULL` /
+#'       `"variable"`.}
 #'   }
-#'   The statistics needed by the templates are computed automatically;
-#'   `type`, `stats` and `probs` are then ignored. Missing values are shown
-#'   as `"NA"` (e.g. the SD of a single record).
-#' @param labels `NULL` (default) or a named character vector of display
-#'   names for the variables, e.g. `c(adg = "ADG (g)", bf = "Backfat (mm)")`.
-#'   Applied to the `variable` column (long shape) or the column names (wide
-#'   shape). Variables without a label keep their name.
-#' @param shape `"long"` (default): one row per group x variable, one column
-#'   per statistic. `"wide"`: one row per group (total row last), columns
-#'   `<variable><sep><statistic>` in variable order, as
-#'   in a typical report table. With a single statistic or template (e.g.
-#'   `stats = "mean"`, `fmt = "{mean} ± {sd}"`) the columns are simply named
-#'   after the variables. Both shapes show the same numbers.
-#' @param sep Separator between variable and statistic in wide column names.
-#'   Default `"_"`.
-#' @param out_type `"dt"` (default) for a `data.table`, `"df"` for a
-#'   `data.frame`.
+#'
+#' @section Statistics:
+#' \itemize{
+#'   \item Counts: `n` (non-missing values), `n_miss` (missing values), `count`
+#'     (records, missing or not).
+#'   \item Proportions of the records: `prop_row` (of the table row), `prop_col`
+#'     (of the table column), `prop_all` (of all records), as ratios; the
+#'     position of a group follows from `names_from`.
+#'   \item `min`, `max`, `mean`, `median`, `sd`, `se = sd / sqrt(n)`.
+#'   \item `q1`, `q3` (quartiles), percentiles written directly as `q5`,
+#'     `q2.5`, `q97.5`, ..., and `iqr = q3 - q1`, by `stats::quantile()`
+#'     (type 7); `mad` as `stats::mad()` (scaled by 1.4826).
+#'   \item `ci`, the half-width of the t-based confidence interval of the mean
+#'     (`qt((1 + conf_level) / 2, n - 1) * se`); `ci_low` and `ci_high`, its
+#'     bounds.
+#'   \item `cv = sd / mean`, only for strictly positive data, otherwise `NA`.
+#'   \item `skew`, the adjusted Fisher-Pearson skewness G1, and `kurt`, the
+#'     excess kurtosis G2, as in SAS, SPSS and Excel's `SKEW()` / `KURT()`;
+#'     `NA` with fewer than 3 / 4 values or if all values are equal.
+#' }
+#' Statistics that are undefined for a group (e.g. `sd` of one value) are `NA`.
+#' `integer64` columns (as read by `fread()`) are treated as numbers; beyond
+#' 2^53 they lose their last digits.
+#'
+#' @section Templates:
+#' Text in which `{stat}` is replaced by the statistic; everything else is kept.
+#' `{stat:d}` shows `d` decimals (e.g. `{mean:1}`), `{stat:d\%}` multiplies by
+#' 100 and adds `\%` (e.g. `{cv:1\%}`, `{prop_row:1\%}`). Counts have no
+#' decimals; missing statistics are shown as `NA`. Use `{n}`, not `{count}`,
+#' for the number of values behind a mean. Several templates give several
+#' columns; name them to name the columns.
+#'
+#' @section Totals:
+#' Across groups every statistic is recomputed from all records, never from the
+#' group statistics; if some of the `by` columns are in `names_from` and some
+#' are not, the total row and the total column hold the subtotals. Across
+#' variables only `n` / `n_miss` are added up, as an extra variable
+#' `total_label` that appears with two or more variables if they are requested
+#' (or a template uses only them). With totals, `by` columns that are not
+#' factors are returned as text.
 #'
 #' @details
-#' Definitions: `q1` / `q3` and `quantile` use `stats::quantile()`
-#' (type 7), `iqr = q3 - q1`, `mad` is `stats::mad()` (scaled by 1.4826),
-#' `se = sd / sqrt(n)`, `ci` is the half-width of the t-based confidence
-#' interval of the mean (`qt((1 + conf_level) / 2, n - 1) * se`), and
-#' `ci_low` / `ci_high` are its bounds (`mean -/+ ci`),
-#' `cv = sd / mean` as a ratio (shown in percent with `fmt = "{cv:1\%}"`),
-#' `skew` is the adjusted Fisher-Pearson skewness G1 and `kurt` the excess
-#' kurtosis G2, as in SAS, SPSS and Excel's `SKEW()` / `KURT()` (`NA` with
-#' fewer than 3 / 4 values).
-#' The CV is only meaningful for strictly positive data and is `NA` when a
-#' group contains values <= 0. Statistics that are undefined for a group
-#' (e.g. `sd` with one value) are `NA`.
+#' Rows and columns follow the order of `cols` and the sorted order of the
+#' groups (numeric order, factor levels, alphabetical for text), totals last.
+#' Combinations of groups that do not occur in the data have counts and
+#' proportions of 0 and are otherwise `NA`.
 #'
-#' Computation: statistics are computed column by column on the input table
-#' (no reshaping to long format, so memory use stays close to the input
-#' size). `n`, `mean`, `sd`, `min`, `max` and `median` use data.table's
-#' optimised grouped functions, quantiles are read off once-sorted groups,
-#' so tens of thousands of groups (sires, litters, pens) are summarised in
-#' about a second per million records.
+#' The rows are grouped once and every column is then read in place by a small
+#' C++ routine, without reshaping or copying the table, so little extra memory
+#' is needed even for thousands of variables or groups (sires, litters, pens).
 #'
-#' Rows are ordered by variable (in the order of `cols`),
-#' then by group (in the original order of the `by` values: numeric order,
-#' factor levels, alphabetical for text), with the total row last. With a
-#' total row, `by` columns that are not factors or character are returned as
-#' character; factors gain the label as their last level.
-#'
-#' @return A `data.table` (or `data.frame`). Long shape: the `by` columns,
-#'   `variable` and one column per statistic (or per `fmt` template, as
-#'   text). Wide shape: the `by` columns followed by one column per
-#'   variable x statistic (or template).
+#' @return A `data.table` (or `data.frame`): wide with the columns described at
+#'   `names_from`, called after the variables or groups and, if there are
+#'   several, the statistics (`mpg_mean`, `mpg_sd`). Long shape: the `by`
+#'   columns, `variable` and one column per statistic or template.
 #'
 #' @seealso [top_perc()] for statistics of the top / bottom X% per group.
 #'
 #' @import data.table
-#' @importFrom stats qt quantile median mad sd
+#' @importFrom stats qt
 #' @export
-desc_stats <- function(data,
-                       cols        = NULL,
-                       by          = NULL,
-                       type        = "common",
-                       stats       = NULL,
-                       total       = FALSE,
-                       total_label = "Total",
-                       min_n       = 1L,
-                       probs       = c(0, 0.25, 0.5, 0.75, 1),
-                       conf_level  = 0.95,
-                       na_rm       = TRUE,
-                       digits      = NULL,
-                       fmt         = NULL,
-                       labels      = NULL,
-                       shape       = "long",
-                       sep         = "_",
-                       out_type    = "dt") {
-  variable <- .var_ord <- .is_total <- .variable <- NULL
-
-  # -- 1. Data and columns --------------------------------------------------------
+desc_stats <- function(data, cols = NULL, by = NULL,
+                       stats = "{mean} \u00b1 {sd}",
+                       names_from = "variable", ...) {
+  # -- 1. Options and statistics ---------------------------------------------------
+  opts <- .desc_options(list(...))
   if (!is.data.frame(data))
     stop("`data` must be a data.frame or data.table.", call. = FALSE)
+  spec <- .desc_spec(stats, opts, has_stats = !missing(stats) && !is.null(stats))
+  if (!is.null(opts$shape)) {
+    if (!missing(names_from))
+      stop("Use either `names_from` or the older `shape`, not both.", call. = FALSE)
+    if (opts$shape == "long") names_from <- NULL
+  }
+
+  # -- 2. Data and columns ---------------------------------------------------------
   # Read-only use below (statistics are computed column by column on the
   # original table), so no copy is needed.
-  dt <- if (data.table::is.data.table(data)) data else data.table::as.data.table(data)
-
+  dt <- .desc_input(data)
   by <- .resolve_cols(by, names(dt), "by", allow_null = TRUE)
-  reserved <- intersect(by, c("variable", ".variable", ".var_ord"))
-  if (length(reserved))
+  .need_bit64(dt, by)
+  if ("variable" %in% by)
     stop("`by` column(s) must not be named 'variable' (used in the result); ",
-         "rename: ", paste(reserved, collapse = ", "), call. = FALSE)
-  if (is.null(cols)) {
-    cols <- setdiff(names(dt)[vapply(dt, is.numeric, logical(1L))], by)
-    if (!length(cols))
-      stop("`data` has no numeric columns outside `by`.", call. = FALSE)
+         "rename it first.", call. = FALSE)
+  .check_reserved(by, c(spec$engine, spec$out, .q_names(spec$probs), ".variable", ".var_ord"),
+                  "desc_stats", "`by` column(s)",
+                  "they would clash with the statistic columns")
+
+  # Counting records needs no variable.
+  records <- is.null(cols) && all(spec$stats %in% c("count", .prop_stats))
+  if (records) {
+    twice <- intersect(by, names(dt)[duplicated(names(dt))])
   } else {
-    cols <- .resolve_cols(cols, names(dt), "cols")
+    cols <- if (is.null(cols)) .numeric_cols(dt, by) else .resolve_cols(cols, names(dt), "cols")
+    twice <- intersect(c(by, cols), names(dt)[duplicated(names(dt))])
+  }
+  # Columns are looked up by name, so a repeated name would silently give the
+  # first column twice.
+  if (length(twice))
+    stop("`data` has several columns named ", paste0("'", twice, "'", collapse = ", "),
+         "; give them different names first.", call. = FALSE)
+  if (records) {
+    dt <- if (length(by)) dt[, by, with = FALSE]
+          else data.table::data.table(.records = rep(1L, nrow(dt)))
+    cols <- ".records"
+    data.table::set(dt, j = cols, value = rep(1L, nrow(dt)))
   }
   overlap <- intersect(cols, by)
   if (length(overlap))
@@ -201,7 +199,184 @@ desc_stats <- function(data,
     stop("`cols` must be numeric; not numeric: ", paste(non_num, collapse = ", "),
          call. = FALSE)
 
-  # -- 2. Statistics to compute ---------------------------------------------------
+  if (is.numeric(names_from))
+    names_from <- .resolve_cols(names_from, names(data), "names_from")
+  if (!is.null(names_from) &&
+      (!is.character(names_from) || !length(names_from) || anyDuplicated(names_from) ||
+       !all(names_from %in% c("variable", by))))
+    stop("`names_from` must be NULL, \"variable\" or column(s) used in `by`",
+         if (length(by)) paste0(" (", paste(by, collapse = ", "), ")"), ".", call. = FALSE)
+
+  digits_of <- .desc_digits(opts$digits, cols)
+  shown     <- .desc_labels(opts$labels, cols)
+
+  # -- 3. Totals ---------------------------------------------------------------------
+  # One rule: across groups, statistics are recomputed on all records (total
+  # row / column); across variables only counts are added up (total variable),
+  # because different variables are not one quantity.
+  label     <- opts$total_label
+  total     <- if (is.null(opts$total)) spec$auto_total && length(by) > 0L else opts$total
+  total_grp <- total && length(by) > 0L
+  # A total over a single variable would just repeat it.
+  total_var <- total && length(cols) >= 2L && any(spec$adds_up)
+  if (total && !total_grp && !total_var)
+    warning("Nothing to total: without `by`, `total = TRUE` only adds up counts ",
+            "(\"n\" / \"n_miss\") across two or more variables.", call. = FALSE)
+  if (total_var && label %in% shown)
+    stop("`total_label` '", label, "' is also a variable name; choose another.",
+         call. = FALSE)
+  if (total_grp) {
+    clash <- by[vapply(by, function(b) label %in% as.character(unique(dt[[b]])), logical(1L))]
+    if (length(clash))
+      stop("`total_label` '", label, "' already occurs in `by` column(s): ",
+           paste(clash, collapse = ", "), call. = FALSE)
+  }
+
+  # -- 4. Statistics per group and variable ------------------------------------------
+  # Which `by` columns are summed over (TRUE = total) in every part of the table
+  row_by <- setdiff(by, names_from)
+  col_by <- intersect(names_from, by)
+  margins <- list(character(0L))
+  if (total_grp) {
+    margins <- c(margins, list(by))
+    if (length(row_by) && length(col_by)) margins <- c(margins, list(row_by, col_by))
+  }
+  parts <- lapply(margins, function(over) {
+    keys <- setdiff(by, over)
+    r <- .desc_engine(dt, cols, if (length(keys)) keys, spec$engine, probs = spec$probs,
+                      conf_level = opts$conf_level, na_rm = opts$na_rm, min_n = opts$min_n)
+    # Rank of every key among the sorted values, before a total may turn the
+    # keys into text (numeric 9 before 10, factor levels in level order).
+    for (b in by)
+      data.table::set(r, j = .rank_col(b), value =
+        if (b %in% over) rep(.Machine$integer.max, nrow(r))
+        else data.table::frankv(r, cols = b, ties.method = "dense", na.last = TRUE))
+    if (total_grp) for (b in by) {
+      lev <- if (is.factor(dt[[b]])) c(levels(dt[[b]]), label)
+      txt <- if (b %in% over) rep(label, nrow(r)) else as.character(r[[b]])
+      data.table::set(r, j = b, value = if (is.null(lev)) txt else factor(txt, levels = lev))
+    }
+    r
+  })
+  res <- if (length(parts) == 1L) parts[[1L]] else data.table::rbindlist(parts, use.names = TRUE)
+  ranks <- vapply(by, .rank_col, character(1L), USE.NAMES = FALSE)
+  if (length(parts) > 1L) data.table::setorderv(res, c(".var_ord", ranks))
+
+  # -- 5. Group combinations without records, proportions, total variable ------------
+  res <- .desc_complete(res, by, row_by, col_by, spec$engine, length(cols))
+  if (any(.prop_stats %in% spec$stats))
+    .desc_props(res, ranks, .rank_col(row_by), .rank_col(col_by), spec$stats)
+  if (total_var) {
+    cnt  <- intersect(c("n", "n_miss"), names(res))
+    n_gr <- nrow(res) %/% length(cols)
+    one  <- seq_len(n_gr)                              # a plain symbol in `i` is
+    tv   <- res[one]                                   # never taken for a column
+    for (st in setdiff(names(res), c(by, ranks, ".empty", cnt)))
+      data.table::set(tv, j = st, value = rep(res[[st]][NA_integer_], n_gr))
+    for (st in cnt)
+      data.table::set(tv, j = st, value = as.integer(rowSums(matrix(res[[st]], nrow = n_gr))))
+    data.table::set(tv, j = ".variable", value = rep(label, n_gr))
+    data.table::set(tv, j = ".var_ord", value = rep(length(cols) + 1L, n_gr))
+    res <- data.table::rbindlist(list(res, tv), use.names = TRUE)
+  }
+
+  # -- 6. Rounding or formatted text -------------------------------------------------
+  row_digits <- unname(digits_of[res$.var_ord])        # NA for the total variable
+  if (is.null(spec$templates)) {
+    val <- lapply(stats::setNames(nm = spec$out), function(st)
+      if (is.double(res[[st]])) .round_by(res[[st]], row_digits) else res[[st]])
+  } else {
+    row_digits[is.na(row_digits)] <- 2L
+    val <- .fmt_apply(res, spec, default_digits = row_digits)
+    # Only templates made of counts are meaningful for the total variable and
+    # for group combinations without records.
+    for (nm in names(val)) {
+      if (!spec$adds_up[[nm]]) val[[nm]][res$.var_ord > length(cols)] <- NA_character_
+      if (!spec$counts[[nm]])  val[[nm]][res$.empty] <- NA_character_
+    }
+    clash <- intersect(names(val), c(by, if (!records) "variable"))
+    if (length(clash))
+      stop("Template name(s) clash with grouping / variable columns: ",
+           paste(clash, collapse = ", "), call. = FALSE)
+  }
+  variable <- c(shown, label)[res$.var_ord]
+
+  # -- 7. Layout ---------------------------------------------------------------------
+  keys <- c(lapply(stats::setNames(nm = by), function(b) res[[b]]),
+            if (!records) list(variable = variable))
+  if (is.null(names_from)) {
+    out <- c(keys, val)
+  } else {
+    rank_dt <- data.table::setDT(c(list(variable = res$.var_ord),
+                                   lapply(stats::setNames(nm = by), function(b) res[[.rank_col(b)]])))
+    if (records) names_from <- setdiff(names_from, "variable")
+    row_keys <- c(if (!records && !"variable" %in% names_from) "variable", row_by)
+    out <- .desc_pivot(keys, val, rank_dt, row_keys, names_from, opts$sep,
+                       n_vars = length(cols))
+  }
+  data.table::setDT(out)
+  if (opts$out_type == "df") data.table::setDF(out)
+  out[]
+}
+
+# Proportions of records, computed from `count` after grouping
+.prop_stats <- c("prop_row", "prop_col", "prop_all")
+
+# Name of the helper column holding the rank of a grouping column
+.rank_col <- function(b) if (length(b)) paste0(".rank_", b) else character(0L)
+
+#' Numeric columns of the input that are not grouping columns (internal)
+#' @noRd
+.numeric_cols <- function(dt, by) {
+  cols <- setdiff(names(dt)[vapply(dt, is.numeric, logical(1L))], by)
+  if (!length(cols))
+    stop("`data` has no numeric columns outside `by`; to count records use ",
+         "`stats = \"count\"`.", call. = FALSE)
+  cols
+}
+
+#' Check the `...` of desc_stats() and fill in the defaults (internal)
+#' @noRd
+.desc_options <- function(opts) {
+  def <- list(total = NULL, total_label = "Total", min_n = 1L, conf_level = 0.95,
+              na_rm = TRUE, digits = NULL, labels = NULL, sep = "_", out_type = "dt")
+  old <- c("type", "fmt", "probs", "shape")
+  if (length(opts) && (is.null(names(opts)) || any(!nzchar(names(opts)))))
+    stop("Arguments after `names_from` must be named.", call. = FALSE)
+  bad <- setdiff(names(opts), c(names(def), old))
+  if (length(bad))
+    stop("Unknown argument(s): ", paste(bad, collapse = ", "), ". Available options: ",
+         paste(names(def), collapse = ", "), ".", call. = FALSE)
+  opts <- c(opts, def[setdiff(names(def), names(opts))])
+
+  if (!is.null(opts$total)) .check_flag(opts$total, "total")
+  x <- opts$total_label
+  if (!is.character(x) || length(x) != 1L || is.na(x) || !nzchar(x))
+    stop("`total_label` must be a single non-empty string.", call. = FALSE)
+  opts$min_n <- .check_count(opts$min_n, "min_n", 1L)
+  x <- opts$conf_level
+  if (!is.numeric(x) || length(x) != 1L || is.na(x) || x <= 0 || x >= 1)
+    stop("`conf_level` must be a single number in (0, 1).", call. = FALSE)
+  .check_flag(opts$na_rm, "na_rm")
+  if (!is.character(opts$sep) || length(opts$sep) != 1L || is.na(opts$sep))
+    stop("`sep` must be a single character string.", call. = FALSE)
+  .check_choice(opts$out_type, c("dt", "df"), "out_type")
+  if (!is.null(opts$shape)) .check_choice(opts$shape, c("long", "wide"), "shape")
+  opts
+}
+
+#' Translate `stats` (or the older `type` / `fmt` / `probs`) (internal)
+#'
+#' @return list with
+#'   `stats`: requested statistics ("quantile" = the percentiles `probs`),
+#'   `engine`: those computed by .desc_engine(),
+#'   `probs`, `templates` (or NULL),
+#'   `out`: names of the result columns (without templates: the statistics),
+#'   `adds_up`: per result column, can it be summed over variables,
+#'   `counts`: per result column, does it only use counts / proportions,
+#'   `auto_total`: add totals unless told otherwise.
+#' @noRd
+.desc_spec <- function(stats, opts, has_stats) {
   presets <- list(
     full        = c("n", "min", "max", "median", "q1", "q3", "iqr", "mad",
                     "mean", "sd", "se", "ci", "cv", "skew", "kurt"),
@@ -212,246 +387,295 @@ desc_stats <- function(data,
     mean_se     = c("n", "mean", "se"),
     mean_ci     = c("n", "mean", "ci_low", "ci_high"),
     median_iqr  = c("n", "median", "iqr"),
-    median_mad  = c("n", "median", "mad"),
-    quantile    = c("n", "quantile"),
-    mean        = c("n", "mean"),
-    median      = c("n", "median")
+    median_mad  = c("n", "median", "mad")
   )
-  available <- c("n", "n_miss", "min", "max", "mean", "median", "q1", "q3",
-                 "iqr", "mad", "sd", "se", "ci", "ci_low", "ci_high", "cv",
+  old_types <- c(presets, list(quantile = c("n", "quantile"), mean = c("n", "mean"),
+                               median = c("n", "median")))
+  available <- c("n", "n_miss", "count", .prop_stats, "min", "max", "mean", "median",
+                 "q1", "q3", "iqr", "mad", "sd", "se", "ci", "ci_low", "ci_high", "cv",
                  "skew", "kurt", "quantile")
-  if (!is.null(fmt)) {
-    # The template decides which statistics are computed.
-    if (!missing(stats) || !missing(type))
+  probs <- if (is.null(opts$probs)) c(0, 0.25, 0.5, 0.75, 1) else opts$probs
+
+  # Older arguments: `fmt` over `stats` over `type`
+  auto_total <- is.null(opts$fmt)
+  if (!is.null(opts$fmt)) {
+    if (has_stats || !is.null(opts$type))
       warning("`fmt` is supplied, so `type` / `stats` are ignored.", call. = FALSE)
-    spec  <- .fmt_spec(fmt, available)
-    stats <- spec$stats
-    if (length(spec$probs)) probs <- spec$probs
-  } else if (is.null(stats)) {
-    .check_choice(type, names(presets), "type")
-    stats <- presets[[type]]
+    is_text <- TRUE
+    stats   <- opts$fmt
+  } else if (!has_stats && !is.null(opts$type)) {
+    .check_choice(opts$type, names(old_types), "type")
+    is_text <- FALSE
+    stats   <- old_types[[opts$type]]
   } else {
+    if (is.null(stats)) stats <- "common"             # default of mintyr <= 0.2.3
     if (!is.character(stats) || !length(stats) || anyNA(stats))
-      stop("`stats` must be a character vector of statistic names.", call. = FALSE)
-    bad <- setdiff(stats, available)
+      stop("`stats` must be text: templates such as \"{mean} ({n})\", statistic ",
+           "names such as c(\"n\", \"mean\"), or one preset such as \"mean_sd\".",
+           call. = FALSE)
+    tpl <- grepl("{", stats, fixed = TRUE)
+    if (any(tpl) && !all(tpl))
+      stop("`stats` mixes templates and statistic names; use one kind, e.g. ",
+           "c(\"{n}\", \"{mean}\") or c(\"n\", \"mean\").", call. = FALSE)
+    is_text <- all(tpl)
+    if (any(stats %in% names(presets))) {
+      if (length(stats) > 1L)
+        stop("A preset (", paste0("\"", intersect(stats, names(presets)), "\"", collapse = ", "),
+             ") must be the only entry of `stats`.", call. = FALSE)
+      stats <- presets[[stats]]
+    }
+  }
+
+  only <- function(cols, allowed) all(cols %in% allowed)
+  if (is_text) {
+    fmt <- .fmt_spec(stats, available)
+    out <- names(fmt$templates)
+    use <- lapply(fmt$templates, `[[`, "col")
+    stats <- fmt$stats
+    probs <- fmt$probs
+  } else {
+    fmt   <- NULL
+    stats <- unique(unname(stats))
+    is_q  <- grepl("^q[0-9]+(\\.[0-9]+)?$", stats) & !stats %in% available
+    bad   <- setdiff(stats[!is_q], available)
     if (length(bad))
       stop("Unknown statistic(s) in `stats`: ", paste(bad, collapse = ", "),
-           ". Available: ", paste(available, collapse = ", "), call. = FALSE)
-    stats <- unique(stats)
-  }
-  if ("quantile" %in% stats &&
-      (!is.numeric(probs) || !length(probs) || anyNA(probs) || any(probs < 0 | probs > 1)))
-    stop("`probs` must be numeric values in [0, 1].", call. = FALSE)
-  # Statistic columns (also those computed internally, e.g. `sd` for `se`)
-  # are created next to the `by` columns, so the names must not overlap.
-  q_cols <- if ("quantile" %in% stats)
-    paste0("q", format(probs * 100, trim = TRUE, drop0trailing = TRUE))
-  .check_reserved(by, c(setdiff(available, "quantile"), q_cols, ".is_total"),
-                  "desc_stats", "`by` column(s)",
-                  "they would clash with the statistic columns")
-  if (!is.numeric(conf_level) || length(conf_level) != 1L || is.na(conf_level) ||
-      conf_level <= 0 || conf_level >= 1)
-    stop("`conf_level` must be a single number in (0, 1).", call. = FALSE)
-  .check_flag(total, "total")
-  if (!is.character(total_label) || length(total_label) != 1L || is.na(total_label) ||
-      !nzchar(total_label))
-    stop("`total_label` must be a single non-empty string.", call. = FALSE)
-  min_n <- .check_count(min_n, "min_n", 1L)
-  .check_flag(na_rm, "na_rm")
-  .check_choice(shape, c("long", "wide"), "shape")
-  if (!is.character(sep) || length(sep) != 1L || is.na(sep))
-    stop("`sep` must be a single character string.", call. = FALSE)
-  .check_choice(out_type, c("dt", "df"), "out_type")
-
-  # digits: one number for all variables, or a (partly) named vector,
-  # e.g. c(2, adg = 0): unnamed element = default, names = per variable.
-  digits_of <- NULL
-  if (!is.null(digits)) {
-    if (!is.numeric(digits) || !length(digits) || anyNA(digits) ||
-        any(digits < 0 | digits != floor(digits)))
-      stop("`digits` must be non-negative whole number(s).", call. = FALSE)
-    nms <- names(digits)
-    if (is.null(nms)) nms <- rep("", length(digits))
-    if (sum(!nzchar(nms)) > 1L)
-      stop("`digits` may contain at most one unnamed (default) value.", call. = FALSE)
-    unknown <- setdiff(nms[nzchar(nms)], cols)
-    if (length(unknown))
-      stop("`digits` names not in `cols`: ", paste(unknown, collapse = ", "), call. = FALSE)
-    default <- if (any(!nzchar(nms))) as.integer(digits[!nzchar(nms)]) else NA_integer_
-    digits_of <- stats::setNames(rep(default, length(cols)), cols)
-    digits_of[nms[nzchar(nms)]] <- as.integer(digits[nzchar(nms)])
-  }
-
-  # labels: display names for the variables, e.g. c(adg = "ADG (g)")
-  if (!is.null(labels)) {
-    if (!is.character(labels) || is.null(names(labels)) || anyNA(labels) ||
-        any(!nzchar(names(labels))) || anyDuplicated(names(labels)))
-      stop("`labels` must be a character vector named by variable, ",
-           "e.g. c(adg = \"ADG (g)\").", call. = FALSE)
-    unknown <- setdiff(names(labels), cols)
-    if (length(unknown))
-      stop("`labels` names not in `cols`: ", paste(unknown, collapse = ", "), call. = FALSE)
-    shown <- cols
-    shown[match(names(labels), cols)] <- labels
-    if (anyDuplicated(shown))
-      stop("`labels` would give several variables the same name: ",
-           paste(unique(shown[duplicated(shown)]), collapse = ", "), call. = FALSE)
-  }
-
-  # Totals follow one rule: across groups, statistics are recomputed on all
-  # records (total row); across variables only counts are added up (total
-  # variable / column), because different variables are not one quantity.
-  count_tpl <- if (!is.null(fmt))
-    vapply(spec$templates, function(t) all(t$col %in% c("n", "n_miss")), logical(1L))
-  total_row <- total && length(by) > 0L
-  # A total over a single variable would just repeat it.
-  total_var <- total && length(cols) >= 2L &&
-    (if (is.null(fmt)) any(c("n", "n_miss") %in% stats) else any(count_tpl))
-  if (total && !total_row && !total_var)
-    warning("Nothing to total: without `by`, `total = TRUE` only adds up counts ",
-            "(\"n\" / \"n_miss\") across two or more variables.", call. = FALSE)
-  if (total_var) {
-    shown_names <- if (is.null(labels)) cols else { x <- cols; x[match(names(labels), cols)] <- labels; x }
-    if (total_label %in% shown_names)
-      stop("`total_label` '", total_label, "' is also a variable name; choose another.",
-           call. = FALSE)
-  }
-  if (total_row) {
-    clash <- by[vapply(by, function(b) total_label %in% as.character(dt[[b]]), logical(1L))]
-    if (length(clash))
-      stop("`total_label` '", total_label, "' already occurs in `by` column(s): ",
-           paste(clash, collapse = ", "), call. = FALSE)
-  }
-
-  # -- 3. Statistics per group and variable ---------------------------------------
-  engine <- function(by_cols)
-    .desc_engine(dt, cols, by_cols, stats, probs = probs, conf_level = conf_level,
-                 na_rm = na_rm, min_n = min_n)
-  res <- engine(by)
-  # Sort groups on their original type (numeric 9 before 10, factor levels in
-  # level order) before a total row may turn them into character.
-  data.table::setorderv(res, c(".var_ord", by), na.last = TRUE)
-
-  # -- 4. Total row ---------------------------------------------------------------
-  # Statistics of each variable over all records, ignoring the groups. Group
-  # statistics are never added up or averaged; only the counts add up
-  # (n of the total row = sum of the group n).
-  res[, .is_total := FALSE]
-  if (total_row) {
-    tot <- engine(NULL)
-    for (b in by) {
-      x <- res[[b]]
-      if (is.factor(x)) {
-        lev <- c(levels(x), total_label)
-        data.table::set(res, j = b, value = factor(as.character(x), levels = lev))
-        data.table::set(tot, j = b, value = factor(rep(total_label, nrow(tot)), levels = lev))
-      } else {
-        if (!is.character(x)) data.table::set(res, j = b, value = as.character(x))
-        data.table::set(tot, j = b, value = rep(total_label, nrow(tot)))
-      }
+           ". Available: ", paste(setdiff(available, "quantile"), collapse = ", "),
+           ", and percentiles such as q2.5 / q97.5; presets: ",
+           paste(names(presets), collapse = ", "), ".", call. = FALSE)
+    if (any(is_q)) {
+      if ("quantile" %in% stats)
+        stop("Use either \"quantile\" with `probs` or single percentiles such as ",
+             "\"q2.5\" in `stats`.", call. = FALSE)
+      p <- as.numeric(sub("^q", "", stats[is_q])) / 100
+      if (any(p > 1)) stop("Percentiles in `stats` must be between q0 and q100.", call. = FALSE)
+      probs <- unique(p)
+      out   <- stats
+      out[is_q] <- .q_names(probs)[match(p, probs)]
+      stats <- c(stats[!is_q], "quantile")
+    } else {
+      if ("quantile" %in% stats &&
+          (!is.numeric(probs) || !length(probs) || anyNA(probs) || any(probs < 0 | probs > 1)))
+        stop("`probs` must be numeric values in [0, 1].", call. = FALSE)
+      probs <- unique(probs)
+      out   <- unlist(lapply(stats, function(s) if (s == "quantile") .q_names(probs) else s))
     }
-    tot[, .is_total := TRUE]
-    res <- data.table::rbindlist(list(res, tot), use.names = TRUE)
-    # setorderv() is stable: groups keep their order, the total row comes last.
-    data.table::setorderv(res, c(".var_ord", ".is_total"))
+    use <- as.list(out)
   }
+  if (!"quantile" %in% stats) probs <- numeric(0L)
+  q_cols <- .q_names(probs)
+  clash  <- c(intersect(q_cols, stats), unique(q_cols[duplicated(q_cols)]))
+  if (length(clash))
+    stop("Percentile column(s) ", paste0("'", clash, "'", collapse = ", "),
+         " would appear twice: q1 / q3 are the quartiles, so the 1% / 3% ",
+         "percentile cannot be requested together with them, and `probs` must ",
+         "be clearly different.", call. = FALSE)
 
-  # -- 4b. Total variable: counts of every row summed over the variables ---------
-  # One extra variable (last) per group and for the total row; only n /
-  # n_miss are filled, the other statistics stay NA.
-  if (total_var) {
-    cnt  <- intersect(c("n", "n_miss"), names(res))
-    keys <- c(by, ".is_total")
-    tv <- if (length(cnt)) res[, lapply(.SD, sum), by = keys, .SDcols = cnt]
-          else unique(res[, keys, with = FALSE])
-    data.table::set(tv, j = ".variable", value = rep(total_label, nrow(tv)))
-    data.table::set(tv, j = ".var_ord", value = rep(length(cols) + 1L, nrow(tv)))
-    res <- data.table::rbindlist(list(res, tv), use.names = TRUE, fill = TRUE)
-    data.table::setorderv(res, c(".var_ord", ".is_total"))
-  }
-  res[, .is_total := NULL]
-  data.table::setnames(res, ".variable", "variable")
-
-  # -- 5. Rounding or formatted text -----------------------------------------------
-  stat_cols <- setdiff(names(res), c(by, "variable", ".var_ord"))
-  row_digits <- if (is.null(digits_of)) rep(NA_integer_, nrow(res))
-                else unname(digits_of[res$variable])
-  if (!is.null(fmt)) {
-    row_digits[is.na(row_digits)] <- 2L
-    out_cols <- .fmt_apply(res, spec, default_digits = row_digits)
-    if (total_var) {
-      # Total variable: only count-only templates are meaningful.
-      tv_rows <- which(res$variable == total_label)
-      for (nm in names(out_cols)[!count_tpl]) out_cols[[nm]][tv_rows] <- NA_character_
-    }
-    clash <- intersect(names(out_cols), c(by, "variable"))
-    if (length(clash))
-      stop("`fmt` name(s) clash with grouping / variable columns: ",
-           paste(clash, collapse = ", "), call. = FALSE)
-    res[, (stat_cols) := NULL]
-    for (nm in names(out_cols)) data.table::set(res, j = nm, value = out_cols[[nm]])
-  } else if (!all(is.na(row_digits))) {
-    for (cn in stat_cols[vapply(stat_cols, function(cn) is.double(res[[cn]]), logical(1L))]) {
-      v <- res[[cn]]
-      for (dd in unique(row_digits[!is.na(row_digits)])) {
-        i <- which(row_digits == dd)
-        v[i] <- round(v[i], dd)
-      }
-      data.table::set(res, j = cn, value = v)
-    }
-  }
-  res[, .var_ord := NULL]
-
-  # -- 6. Variable labels, optional wide layout ----------------------------------
-  if (!is.null(labels)) {
-    hit <- res$variable %in% names(labels)
-    data.table::set(res, i = which(hit), j = "variable", value = unname(labels[res$variable[hit]]))
-  }
-  data.table::setcolorder(res, c(by, "variable"))
-  if (shape == "wide") {
-    res <- .desc_wide(res, by, sep)
-    if (total_var) {
-      # Drop the empty (non-count) columns of the total variable.
-      tot_cols <- grep(paste0("^", .re_escape(total_label), "(", .re_escape(sep), "|$)"),
-                       names(res), value = TRUE)
-      empty <- tot_cols[vapply(tot_cols, function(cn) all(is.na(res[[cn]])), logical(1L))]
-      if (length(empty)) res[, (empty) := NULL]
-    }
-  }
-
-  if (out_type == "df") data.table::setDF(res)
-  res[]
+  out <- unique(out)
+  use <- use[!duplicated(use) | is_text]
+  props <- intersect(stats, .prop_stats)
+  list(stats = stats, probs = probs, templates = fmt$templates, out = out,
+       engine     = c(setdiff(stats, props), if (length(props) && !"count" %in% stats) "count"),
+       adds_up    = stats::setNames(vapply(use, only, logical(1L), c("n", "n_miss")), out),
+       counts     = stats::setNames(vapply(use, only, logical(1L),
+                                           c("n", "n_miss", "count", .prop_stats)), out),
+       auto_total = auto_total && is_text)
 }
 
-#' Reshape a long desc_stats() result to one row per group (internal)
-#'
-#' Columns are `<variable><sep><stat>` in variable order (input order, total
-#' column last), or just `<variable>` when a single statistic is present.
-#' Row order is the group order of the long table (total row last).
+#' Decimals per variable: one number, or a (partly) named vector (internal)
+#' @return Integer vector along `cols`, NA = not given.
 #' @noRd
-.desc_wide <- function(res, by, sep) {
-  variable <- .row <- NULL
-  stat_cols <- setdiff(names(res), c(by, "variable"))
-  vars      <- unique(res$variable)
-  col_name  <- function(v, st) if (length(stat_cols) == 1L) v else paste(v, st, sep = sep)
-
-  if (length(by)) {
-    keys <- unique(res[, by, with = FALSE])           # first-appearance order
-    out  <- data.table::copy(keys)
-  } else {
-    out  <- data.table::data.table(.row = 1L)
-  }
-  for (v in vars) {
-    sub <- res[variable == v]
-    idx <- if (length(by)) sub[keys, on = by, which = TRUE] else 1L
-    for (st in stat_cols)
-      data.table::set(out, j = col_name(v, st), value = sub[[st]][idx])
-  }
-  if (!length(by)) out[, .row := NULL]
-  out[]
+.desc_digits <- function(digits, cols) {
+  if (is.null(digits)) return(rep(NA_integer_, length(cols)))
+  if (!is.numeric(digits) || !length(digits) || anyNA(digits) ||
+      any(digits < 0 | digits != floor(digits)))
+    stop("`digits` must be non-negative whole number(s).", call. = FALSE)
+  nms <- names(digits)
+  if (is.null(nms)) nms <- rep("", length(digits))
+  named <- nzchar(nms)
+  if (sum(!named) > 1L)
+    stop("`digits` may contain at most one unnamed (default) value.", call. = FALSE)
+  unknown <- setdiff(nms[named], cols)
+  if (length(unknown))
+    stop("`digits` names not in `cols`: ", paste(unknown, collapse = ", "), call. = FALSE)
+  out <- rep(if (any(!named)) as.integer(digits[!named]) else NA_integer_, length(cols))
+  out[match(nms[named], cols)] <- as.integer(digits[named])
+  out
 }
 
-#' Parse a desc_stats() `fmt` template (internal)
+#' Display names of the variables, e.g. c(adg = "ADG (g)") (internal)
+#' @return Character vector along `cols`.
+#' @noRd
+.desc_labels <- function(labels, cols) {
+  if (is.null(labels)) return(cols)
+  if (!is.character(labels) || is.null(names(labels)) || anyNA(labels) ||
+      any(!nzchar(names(labels))) || anyDuplicated(names(labels)))
+    stop("`labels` must be a character vector named by variable, ",
+         "e.g. c(adg = \"ADG (g)\").", call. = FALSE)
+  unknown <- setdiff(names(labels), cols)
+  if (length(unknown))
+    stop("`labels` names not in `cols`: ", paste(unknown, collapse = ", "), call. = FALSE)
+  shown <- cols
+  shown[match(names(labels), cols)] <- labels
+  if (anyDuplicated(shown))
+    stop("`labels` would give several variables the same name: ",
+         paste(unique(shown[duplicated(shown)]), collapse = ", "), call. = FALSE)
+  shown
+}
+
+#' Round every value to its own number of decimals, NA = leave as is (internal)
+#' @noRd
+.round_by <- function(x, digits) {
+  for (d in unique(digits[!is.na(digits)])) {
+    i <- which(digits == d)
+    x[i] <- round(x[i], d)
+  }
+  x
+}
+
+#' Add the group combinations missing from a two-way table (internal)
+#'
+#' `res` holds the same groups in the same order for every variable. Row and
+#' column groups that never occur together are appended with counts of 0 and
+#' other statistics NA, and marked in the new column `.empty`.
+#' @noRd
+.desc_complete <- function(res, by, row_by, col_by, stats, n_vars) {
+  data.table::set(res, j = ".empty", value = rep(FALSE, nrow(res)))
+  if (!length(row_by) || !length(col_by) || !nrow(res)) return(res)
+  one   <- seq_len(nrow(res) %/% n_vars)               # one variable is enough
+  first <- res[one]                                    # (`i` = a plain symbol)
+  id <- function(b) data.table::frankv(first, cols = .rank_col(b), ties.method = "dense")
+  r  <- id(row_by)
+  k  <- id(col_by)
+  n_r <- max(r)
+  gap <- setdiff(seq_len(n_r * max(k)), (k - 1L) * n_r + r)
+  if (!length(gap)) return(res)
+
+  from_r <- match((gap - 1L) %% n_r + 1L, r)
+  from_k <- match((gap - 1L) %/% n_r + 1L, k)
+  at  <- rep(from_r, times = n_vars)
+  add <- first[at]
+  src <- rep(from_k, times = n_vars)
+  for (b in c(col_by, .rank_col(col_by))) data.table::set(add, j = b, value = first[[b]][src])
+  v <- rep(seq_len(n_vars), each = length(gap))
+  data.table::set(add, j = ".var_ord", value = v)
+  data.table::set(add, j = ".variable",
+                  value = res$.variable[(v - 1L) * nrow(first) + 1L])
+  counts <- c("n", "n_miss", "count")
+  for (st in setdiff(names(add), c(by, .rank_col(by), ".variable", ".var_ord", ".empty")))
+    data.table::set(add, j = st, value = if (st %in% counts) 0L else add[[st]][NA_integer_])
+  data.table::set(add, j = ".empty", value = TRUE)
+  res <- data.table::rbindlist(list(res, add), use.names = TRUE)
+  data.table::setorderv(res, c(".var_ord", .rank_col(by)))
+  res
+}
+
+#' Proportions of the records per table row, column or overall (internal)
+#'
+#' Adds the columns by reference. Totals have rank .Machine$integer.max; their
+#' denominators are those of all records.
+#' @noRd
+.desc_props <- function(res, ranks, row_ranks, col_ranks, stats) {
+  base <- res$.var_ord == 1L                           # records per group, once
+  for (r in ranks) base <- base & res[[r]] != .Machine$integer.max
+  all_records <- sum(as.numeric(res$count[base]))
+  denom <- function(keys) {
+    if (!length(keys)) return(rep(all_records, nrow(res)))
+    id  <- data.table::frankv(res, cols = keys, ties.method = "dense")
+    sum_of <- numeric(max(id, 0L))
+    part   <- rowsum(as.numeric(res$count[base]), id[base])
+    sum_of[as.integer(rownames(part))] <- part
+    out <- sum_of[id]
+    out[res[[keys[1L]]] == .Machine$integer.max] <- all_records
+    out
+  }
+  by_what <- list(prop_row = row_ranks, prop_col = col_ranks, prop_all = character(0L))
+  for (st in intersect(names(by_what), stats)) {
+    p <- res$count / denom(by_what[[st]])
+    data.table::set(res, j = st, value = replace(p, is.nan(p), NA_real_))
+  }
+  invisible(res)
+}
+
+#' Spread the values over a wide table (internal)
+#'
+#' @param keys List of the key columns to show (`by` columns, `variable`).
+#' @param val Named list of the value columns.
+#' @param ranks data.table of the sort ranks of `variable` and the `by`
+#'   columns; variable ranks above `n_vars` are the total variable, whose empty
+#'   (non-count) columns are dropped.
+#' @return Named list of columns.
+#' @noRd
+.desc_pivot <- function(keys, val, ranks, row_keys, names_from, sep, n_vars) {
+  place <- function(k)
+    if (length(k)) data.table::frankv(ranks, cols = k, ties.method = "dense")
+    else rep(1L, nrow(ranks))
+  row   <- place(row_keys)
+  col   <- place(names_from)
+  n_row <- max(row, 0L)
+  n_col <- max(col, 0L)
+
+  first   <- match(seq_len(n_row), row)
+  out     <- lapply(keys[row_keys], function(x) x[first])
+  head_at <- match(seq_len(n_col), col)
+  heads   <- if (length(names_from))
+    do.call(paste, c(unname(lapply(keys[names_from], function(x) as.character(x[head_at]))),
+                     sep = sep))
+  is_total_var <- if ("variable" %in% names_from) ranks$variable[head_at] > n_vars
+                  else logical(n_col)
+
+  # The table is complete, so sorted by column and row every column of the
+  # result is one run of `n_row` values.
+  if (length(row) != as.numeric(n_row) * n_col) stop("internal error: incomplete table")
+  cells <- order(col, row, method = "radix")
+  wide  <- lapply(seq_len(n_col), function(j) {
+    i <- cells[seq.int((j - 1) * n_row + 1, length.out = n_row)]
+    v <- lapply(val, function(x) x[i])
+    names(v) <- if (is.null(heads)) names(val)
+                else if (length(val) == 1L) heads[j]
+                else paste(heads[j], names(val), sep = sep)
+    if (is_total_var[j]) v <- v[!vapply(v, function(x) all(is.na(x)), logical(1L))]
+    v
+  })
+  out <- c(out, unlist(wide, recursive = FALSE))
+  .check_wide_names(names(out))
+  out
+}
+
+#' The input as a data.table, copied only if it is not one yet (internal)
+#' @noRd
+.desc_input <- function(data) {
+  if (data.table::is.data.table(data)) return(data)
+  # as.data.table() cannot expand a matrix wrapped in I().
+  mat <- vapply(data, function(x) inherits(x, "AsIs") && length(dim(x)) == 2L, logical(1L))
+  if (any(mat))
+    stop("`data` contains matrix column(s): ", paste(names(data)[mat], collapse = ", "),
+         "; split them into ordinary columns first.", call. = FALSE)
+  data.table::as.data.table(data)
+}
+
+#' integer64 grouping columns can only be sorted and shown with 'bit64' (internal)
+#' @noRd
+.need_bit64 <- function(dt, by) {
+  big <- by[vapply(by, function(b) inherits(dt[[b]], "integer64"), logical(1L))]
+  if (length(big) && !requireNamespace("bit64", quietly = TRUE))
+    stop("Install the package 'bit64' to group by integer64 column(s): ",
+         paste(big, collapse = ", "), call. = FALSE)
+  invisible(TRUE)
+}
+
+#' Stop if a wide table would get two columns of the same name (internal)
+#' @noRd
+.check_wide_names <- function(x) {
+  dup <- unique(x[duplicated(x)])
+  if (length(dup))
+    stop("The wide table would have several columns named ",
+         paste0("'", dup, "'", collapse = ", "),
+         "; change `labels` or `sep`, or rename the input columns.", call. = FALSE)
+  invisible(TRUE)
+}
+
+#' Parse the text templates of desc_stats() (internal)
 #'
 #' Placeholders: `{stat}`, `{stat:d}` (d decimals) and `{stat:d%}` (x 100,
 #' followed by "%"). `q1` / `q3` are quartiles; `q<number>` (e.g. `q2.5`,
@@ -460,7 +684,7 @@ desc_stats <- function(data,
 #' @noRd
 .fmt_spec <- function(fmt, available) {
   if (!is.character(fmt) || !length(fmt) || anyNA(fmt) || any(!nzchar(fmt)))
-    stop("`fmt` must be a character vector of non-empty templates.", call. = FALSE)
+    stop("Templates must be a character vector of non-empty text.", call. = FALSE)
   pat <- "\\{([A-Za-z0-9_.]+)(?::([0-9]+)(%?))?\\}"
   nms <- names(fmt)
   if (is.null(nms)) nms <- rep("", length(fmt))
@@ -468,7 +692,7 @@ desc_stats <- function(data,
   # Default column name: the template without braces / format specs.
   nms[auto] <- gsub("\\{([A-Za-z0-9_.]+)[^}]*\\}", "\\1", fmt[auto], perl = TRUE)
   if (anyDuplicated(nms))
-    stop("`fmt` produces duplicated column names: ",
+    stop("The templates produce duplicated column names: ",
          paste(unique(nms[duplicated(nms)]), collapse = ", "), call. = FALSE)
 
   plain <- setdiff(available, "quantile")
@@ -476,7 +700,7 @@ desc_stats <- function(data,
     m    <- gregexpr(pat, fmt[[i]], perl = TRUE)
     toks <- regmatches(fmt[[i]], m)[[1L]]
     if (!length(toks))
-      stop("`fmt` template '", fmt[[i]], "' contains no {statistic} placeholder.",
+      stop("Template '", fmt[[i]], "' contains no {statistic} placeholder.",
            call. = FALSE)
     lits  <- regmatches(fmt[[i]], m, invert = TRUE)[[1L]]
     parts <- regmatches(toks, regexec(pat, toks, perl = TRUE))
@@ -487,7 +711,7 @@ desc_stats <- function(data,
     is_q  <- !stat %in% plain & grepl("^q[0-9]+(\\.[0-9]+)?$", stat)
     bad   <- stat[!stat %in% plain & !is_q]
     if (length(bad))
-      stop("Unknown statistic(s) in `fmt`: ", paste(unique(bad), collapse = ", "),
+      stop("Unknown statistic(s) in the template: ", paste(unique(bad), collapse = ", "),
            ". Available: ", paste(plain, collapse = ", "),
            ", and percentiles such as q2.5 / q97.5.", call. = FALSE)
     p <- rep(NA_real_, length(stat))
@@ -496,7 +720,7 @@ desc_stats <- function(data,
       stop("Percentile placeholders must be between q0 and q100.", call. = FALSE)
     # column produced by the quantile statistic for this percentile
     col <- stat
-    col[is_q] <- paste0("q", format(p[is_q] * 100, trim = TRUE, drop0trailing = TRUE))
+    col[is_q] <- NA_character_            # named below, with all percentiles
     list(lits = lits, col = col, dig = dig, pct = pct, prob = p, is_q = is_q)
   })
   names(templates) <- nms
@@ -504,25 +728,35 @@ desc_stats <- function(data,
   all_stat <- unique(unlist(lapply(templates, function(t) t$col[!t$is_q])))
   probs    <- sort(unique(unlist(lapply(templates, function(t) t$prob[t$is_q]))))
   stats    <- c(intersect(plain, all_stat), if (length(probs)) "quantile")
+  q_names  <- .q_names(probs)
+  templates <- lapply(templates, function(t) {
+    t$col[t$is_q] <- q_names[match(t$prob[t$is_q], probs)]
+    t
+  })
   list(templates = templates, stats = stats, probs = probs)
 }
 
-#' Render the `fmt` templates for every row of a long desc_stats() table
+#' Render the templates for every row of the long table, one text column each
+#' (internal)
 #' @noRd
 .fmt_apply <- function(res, spec, default_digits) {
+  if (!nrow(res)) return(lapply(spec$templates, function(t) character(0L)))
   lapply(spec$templates, function(t) {
     vals <- lapply(seq_along(t$col), function(k) {
       x <- res[[t$col[k]]]
       if (t$pct[k]) x <- x * 100
       d   <- if (is.na(t$dig[k])) default_digits else rep(t$dig[k], length(x))
-      txt <- character(length(x))
-      for (dd in unique(d)) {                          # vectorised per digit value
-        i <- which(d == dd)
-        txt[i] <- formatC(x[i], format = "f", digits = dd)
+      if (is.integer(x) && !t$pct[k]) {
+        txt <- as.character(x)                         # counts: no decimals
+      } else {
+        txt <- character(length(x))
+        for (dd in unique(d)) {                        # vectorised per digit value
+          i <- which(d == dd)
+          txt[i] <- sprintf(paste0("%.", dd, "f"), x[i])
+        }
+        neg <- which(startsWith(txt, "-0"))            # "-0.00" -> "0.00"
+        txt[neg] <- sub("^-(0(\\.0+)?)$", "\\1", txt[neg])
       }
-      txt <- sub("^-(0(\\.0+)?)$", "\\1", txt)      # "-0.00" -> "0.00"
-      # Counts are integers and shown without decimals.
-      if (is.integer(x) && !t$pct[k]) txt <- as.character(x)
       txt[is.na(x)] <- "NA"
       if (t$pct[k]) txt[!is.na(x)] <- paste0(txt[!is.na(x)], "%")
       txt
@@ -532,70 +766,57 @@ desc_stats <- function(data,
     out
   })
 }
-
-#' Escape regular-expression metacharacters (internal)
-#' @noRd
-.re_escape <- function(x) gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", x)
 ```
 
 ```{r example-desc_stats}
-# Example 1: Common statistics for every numeric column of iris
-desc_stats(iris)
+# Report table: mean ± sd of every numeric column, one row per group
+desc_stats(iris, by = "Species")
 
-# Example 2: Mean and SD by group, with a total row over all records
-desc_stats(
-  iris,
-  by = "Species",                 # Grouping column
-  type = "mean_sd",               # Preset: n, mean, sd
-  total = TRUE,                   # n = sum of the groups, mean / sd of all records
-  digits = 2                      # Round the statistics
-)
+# Only some columns; columns can also be given by number
+desc_stats(mtcars, c("mpg", "wt"), "cyl")
+desc_stats(mtcars, c(1, 6), 2)
 
-# Example 3: Count table with row and column totals
-# (counts are the only statistic that adds up across variables)
-desc_stats(
-  iris,
-  by = "Species",
-  stats = "n",
-  total = TRUE,                   # Total row and Total column
-  shape = "wide"
-)
+# Other text: mean (n), median [quartiles], CV in percent
+desc_stats(mtcars, c("mpg", "wt"), "cyl", "{mean:1} ({n})")
+desc_stats(mtcars, "mpg", "cyl",
+           c("Median [IQR]" = "{median:1} [{q1:1}, {q3:1}]", CV = "{cv:1%}"))
 
-# Without groups the total adds up the counts of all variables
-desc_stats(iris, type = "mean_sd", total = TRUE, digits = 2)
+# Numbers for further computation: name the statistics, or use a preset
+desc_stats(mtcars, c("mpg", "wt"), "cyl", c("n", "mean", "sd", "q2.5"))
+desc_stats(mtcars, c("mpg", "wt"), "cyl", "mean_sd")
 
-# Example 3b: Report table - groups in rows, traits in columns, "mean ± sd"
-desc_stats(
-  mtcars,
-  cols = c("mpg", "hp", "wt"),
-  by = "cyl",
-  fmt = "{mean} ± {sd}",          # Report-ready text
-  total = TRUE,
-  shape = "wide"                  # One row per group, one column per trait
-)
+# Groups in the columns, variables in the rows
+desc_stats(mtcars, c("mpg", "wt"), "cyl", names_from = "cyl")
 
-# Example 4: Several templates, per-placeholder decimals, CV in percent and
-# percentiles
-desc_stats(
-  mtcars,
-  cols = c("mpg", "wt"),
-  by = "am",
-  fmt = c(N = "{n}",
-          "Mean ± SD" = "{mean:1} ± {sd:1}",
-          "CV" = "{cv:1%}",
-          "Median [P2.5, P97.5]" = "{median:1} [{q2.5:1}, {q97.5:1}]"),
-  total = TRUE
-)
+# Two groups, one of them in the columns, with subtotals
+desc_stats(mtcars, "mpg", c("am", "cyl"), names_from = "cyl")
 
-# Example 5: Quantiles, returned as a data.frame
-desc_stats(iris, cols = 1:2, type = "quantile",
-           probs = c(0.05, 0.5, 0.95), out_type = "df")
+# Count records: numbers, or with the share of each row
+desc_stats(mtcars, by = c("am", "cyl"), stats = "count", names_from = "cyl")
+desc_stats(mtcars, by = c("am", "cyl"), stats = "{count} ({prop_row:1%})",
+           names_from = "cyl")
+
+# Long shape: one row per group and variable
+desc_stats(mtcars, c("mpg", "wt"), "cyl", c("n", "mean", "sd"), names_from = NULL)
+
+# Options: decimals, display names, small groups, no total
+desc_stats(mtcars, c("mpg", "wt"), "carb", digits = c(1, wt = 2),
+           labels = c(wt = "Weight"), min_n = 3, total = FALSE)
 ```
 
 ```{r tests-desc_stats}
+# Calls written for mintyr <= 0.2.3: long shape and the "common" statistics
+# unless stated otherwise.
+desc_old <- function(...) {
+  a <- list(...)
+  if (is.null(a$shape)) a$shape <- "long"
+  if (is.null(a$type) && is.null(a$stats) && is.null(a$fmt)) a$type <- "common"
+  do.call(desc_stats, a)
+}
+
 test_that("desc_stats matches base R statistics", {
   x <- iris$Sepal.Length
-  r <- desc_stats(iris, cols = "Sepal.Length", type = "full")
+  r <- desc_old(iris, cols = "Sepal.Length", type = "full")
   expect_identical(r$variable, "Sepal.Length")
   expect_identical(r$n, 150L)
   expect_equal(c(r$min, r$max, r$median, r$mean, r$sd, r$mad),
@@ -607,28 +828,28 @@ test_that("desc_stats matches base R statistics", {
 })
 
 test_that("desc_stats presets and custom stats select the right columns", {
-  expect_identical(names(desc_stats(iris, cols = 1)),
+  expect_identical(names(desc_old(iris, cols = 1)),
                    c("variable", "n", "min", "max", "median", "iqr", "mean", "sd", "se", "ci"))
-  expect_identical(names(desc_stats(iris, cols = 1, type = "five_number")),
+  expect_identical(names(desc_old(iris, cols = 1, type = "five_number")),
                    c("variable", "n", "min", "q1", "median", "q3", "max"))
-  expect_identical(names(desc_stats(iris, cols = 1, stats = c("mean", "n_miss"))),
+  expect_identical(names(desc_old(iris, cols = 1, stats = c("mean", "n_miss"))),
                    c("variable", "mean", "n_miss"))
-  q <- desc_stats(iris, cols = 1, type = "quantile", probs = c(0.025, 0.5))
+  q <- desc_old(iris, cols = 1, type = "quantile", probs = c(0.025, 0.5))
   expect_identical(names(q), c("variable", "n", "q2.5", "q50"))
   expect_equal(q$q2.5, unname(quantile(iris$Sepal.Length, 0.025)))
-  expect_identical(desc_stats(iris)$variable, names(iris)[1:4])   # default cols
-  expect_silent(desc_stats(mtcars, cols = c("cyl", "mpg"), type = "mean"))  # int + double
+  expect_identical(desc_old(iris)$variable, names(iris)[1:4])   # default cols
+  expect_silent(desc_old(mtcars, cols = c("cyl", "mpg"), type = "mean"))  # int + double
 })
 
 test_that("desc_stats total row: counts add up, statistics use all records", {
-  r <- desc_stats(iris, cols = 1, by = "Species", type = "mean_sd", total = TRUE)
+  r <- desc_old(iris, cols = 1, by = "Species", type = "mean_sd", total = TRUE)
   expect_identical(as.character(r$Species), c("setosa", "versicolor", "virginica", "Total"))
   expect_equal(r$mean[4], mean(iris$Sepal.Length))
   expect_equal(r$sd[4], sd(iris$Sepal.Length))          # not a mean of group SDs
   expect_identical(levels(r$Species), c(levels(iris$Species), "Total"))
   expect_identical(r$n[4], sum(r$n[1:3]))               # only counts add up
   d <- data.frame(farm = c(rep("A", 4), "B"), w = c(10, 12, 14, 16, NA))
-  t2 <- desc_stats(d, by = "farm", stats = c("n", "n_miss", "mean"), total = TRUE,
+  t2 <- desc_old(d, by = "farm", stats = c("n", "n_miss", "mean"), total = TRUE,
                    total_label = "All farms")
   expect_identical(t2$farm, c("A", "B", "All farms"))
   expect_identical(t2$n, c(4L, 0L, 4L))
@@ -638,73 +859,73 @@ test_that("desc_stats total row: counts add up, statistics use all records", {
 
 test_that("desc_stats CV is NA unless all values are positive", {
   d <- data.frame(x = c(-1, 1, -2, 2.01), y = c(1, 2, 3, 4))
-  r <- desc_stats(d, stats = c("mean", "cv"))
+  r <- desc_old(d, stats = c("mean", "cv"))
   expect_true(is.na(r$cv[1]))
   expect_equal(r$cv[2], sd(d$y) / mean(d$y))
 })
 
 test_that("desc_stats keeps group order and handles NA / tiny groups", {
   d <- data.frame(p = c(9, 10, 2, 10), v = c(1, 2, 3, NA))
-  r <- desc_stats(d, by = "p", stats = c("n", "mean", "sd"), total = TRUE)
+  r <- desc_old(d, by = "p", stats = c("n", "mean", "sd"), total = TRUE)
   expect_identical(r$p, c("2", "9", "10", "Total"))
   expect_true(is.na(r$sd[1]))                            # one value: sd undefined
   expect_identical(r$n[r$p == "10"], 1L)
-  r0 <- desc_stats(d, by = "p", stats = c("n", "mean"), na_rm = FALSE)
+  r0 <- desc_old(d, by = "p", stats = c("n", "mean"), na_rm = FALSE)
   expect_true(is.na(r0$mean[r0$p == 10]))
   expect_identical(r0$n[r0$p == 10], 2L)
 })
 
 test_that("desc_stats shape = 'wide' puts groups in rows and variables in columns", {
-  long <- desc_stats(mtcars, cols = c("mpg", "hp"), by = "cyl", type = "mean_sd",
+  long <- desc_old(mtcars, cols = c("mpg", "hp"), by = "cyl", type = "mean_sd",
                      total = TRUE)
-  wide <- desc_stats(mtcars, cols = c("mpg", "hp"), by = "cyl", type = "mean_sd",
+  wide <- desc_old(mtcars, cols = c("mpg", "hp"), by = "cyl", type = "mean_sd",
                      total = TRUE, shape = "wide")
   expect_identical(names(wide),
                    c("cyl", "mpg_n", "mpg_mean", "mpg_sd", "hp_n", "hp_mean", "hp_sd",
                      "Total_n"))                                 # counts add up
   expect_identical(wide$cyl, c("4", "6", "8", "Total"))          # total row last
   expect_equal(wide$hp_sd, long[variable == "hp"]$sd)            # same numbers
-  one <- desc_stats(iris, by = "Species", stats = "mean", total = TRUE,
+  one <- desc_old(iris, by = "Species", stats = "mean", total = TRUE,
                     shape = "wide")
   expect_identical(names(one), c("Species", names(iris)[1:4]))
-  flat <- desc_stats(iris, cols = 1:2, stats = c("mean", "sd"), shape = "wide", sep = ".")
+  flat <- desc_old(iris, cols = 1:2, stats = c("mean", "sd"), shape = "wide", sep = ".")
   expect_identical(names(flat), c("Sepal.Length.mean", "Sepal.Length.sd",
                                   "Sepal.Width.mean", "Sepal.Width.sd"))
   d <- data.frame(g = c("a", NA, "a", "b"), x = c(1, 2, 3, 4))
-  w <- desc_stats(d, by = "g", stats = c("n", "mean"), total = TRUE, shape = "wide")
+  w <- desc_old(d, by = "g", stats = c("n", "mean"), total = TRUE, shape = "wide")
   expect_identical(w$g, c("a", "b", NA, "Total"))
-  two <- desc_stats(mtcars, cols = "mpg", by = c("am", "vs"), stats = "mean",
+  two <- desc_old(mtcars, cols = "mpg", by = c("am", "vs"), stats = "mean",
                     total = TRUE, shape = "wide", out_type = "df")
   expect_s3_class(two, "data.frame", exact = TRUE)
   expect_identical(unlist(two[5, c("am", "vs")], use.names = FALSE), c("Total", "Total"))
 })
 
 test_that("desc_stats fmt renders report-ready text", {
-  r <- desc_stats(mtcars, cols = "mpg", by = "am", fmt = "{mean} ± {sd}",
+  r <- desc_old(mtcars, cols = "mpg", by = "am", fmt = "{mean} ± {sd}",
                   total = TRUE)
   expect_identical(names(r), c("am", "variable", "mean ± sd"))
   m <- tapply(mtcars$mpg, mtcars$am, mean); s <- tapply(mtcars$mpg, mtcars$am, sd)
   expect_identical(r[["mean ± sd"]][1:2], sprintf("%.2f ± %.2f", m, s))
   expect_identical(r[["mean ± sd"]][3], sprintf("%.2f ± %.2f", mean(mtcars$mpg), sd(mtcars$mpg)))
   x <- mtcars$mpg
-  q <- desc_stats(mtcars, cols = "mpg",
+  q <- desc_old(mtcars, cols = "mpg",
                   fmt = c(N = "{n}", CV = "{cv:1%}", P = "{q2.5:3}-{q97.5:3}", Q = "{q1:1}"))
   expect_identical(q$N, "32")
   expect_identical(q$CV, sprintf("%.1f%%", 100 * sd(x) / mean(x)))
   expect_identical(q$P, sprintf("%.3f-%.3f", quantile(x, 0.025), quantile(x, 0.975)))
   expect_identical(q$Q, sprintf("%.1f", quantile(x, 0.25)))
-  w <- desc_stats(mtcars, cols = c("mpg", "hp"), by = "cyl", fmt = "{mean} ± {sd}",
+  w <- desc_old(mtcars, cols = c("mpg", "hp"), by = "cyl", fmt = "{mean} ± {sd}",
                   total = TRUE, shape = "wide")
   expect_identical(names(w), c("cyl", "mpg", "hp"))
   d <- data.frame(farm = c(rep("A", 4), "B"), w = c(10, 12, 14, 16, 30))
-  r <- desc_stats(d, by = "farm", fmt = "{mean:1} ± {sd:1} (n = {n})", total = TRUE)
+  r <- desc_old(d, by = "farm", fmt = "{mean:1} ± {sd:1} (n = {n})", total = TRUE)
   expect_identical(r[[3]], c("13.0 ± 2.6 (n = 4)", "30.0 ± NA (n = 1)",
                              sprintf("%.1f ± %.1f (n = 5)", mean(d$w), sd(d$w))))
 })
 
 test_that("desc_stats rounding, output type and input safety", {
   df <- data.frame(g = c("a", "b"), v = c(1.23456, 2.34567))
-  r <- desc_stats(df, by = "g", type = "mean", digits = 1, out_type = "df")
+  r <- desc_old(df, by = "g", type = "mean", digits = 1, out_type = "df")
   expect_s3_class(r, "data.frame", exact = TRUE)
   expect_equal(r$mean, c(1.2, 2.3))
   expect_identical(class(df), "data.frame")
@@ -712,34 +933,34 @@ test_that("desc_stats rounding, output type and input safety", {
 })
 
 test_that("desc_stats validates its arguments", {
-  expect_error(desc_stats(iris, cols = "Species"), "numeric")
-  expect_error(desc_stats(iris, cols = 1, by = 1), "both")
-  expect_error(desc_stats(iris, type = "x"), "type")
-  expect_error(desc_stats(iris, stats = "geomean"), "Unknown statistic")
-  expect_error(desc_stats(iris, conf_level = 1), "conf_level")
-  expect_error(desc_stats(data.frame(g = "Total", y = 2), by = "g", total = TRUE),
+  expect_error(desc_old(iris, cols = "Species"), "numeric")
+  expect_error(desc_old(iris, cols = 1, by = 1), "both")
+  expect_error(desc_old(iris, type = "x"), "type")
+  expect_error(desc_old(iris, stats = "geomean"), "Unknown statistic")
+  expect_error(desc_old(iris, conf_level = 1), "conf_level")
+  expect_error(desc_old(data.frame(g = "Total", y = 2), by = "g", total = TRUE),
                "already occurs")
-  expect_error(desc_stats(data.frame(variable = c("a", "b"), x = 1:2), by = "variable"),
+  expect_error(desc_old(data.frame(variable = c("a", "b"), x = 1:2), by = "variable"),
                "must not be named")
-  expect_error(desc_stats(iris, by = 5, total = "yes"), "`total`")
-  expect_error(desc_stats(iris, stats = "sum"), "Unknown statistic")
-  expect_warning(desc_stats(iris, stats = "mean", total = TRUE), "Nothing to total")
-  expect_warning(desc_stats(iris, cols = 1, total = TRUE), "two or more variables")
-  one <- desc_stats(iris, cols = 1, by = "Species", stats = "n", total = TRUE)
+  expect_error(desc_old(iris, by = 5, total = "yes"), "`total`")
+  expect_error(desc_old(iris, stats = "sum"), "Unknown statistic")
+  expect_warning(desc_old(iris, stats = "mean", total = TRUE), "Nothing to total")
+  expect_warning(desc_old(iris, cols = 1, total = TRUE), "two or more variables")
+  one <- desc_old(iris, cols = 1, by = "Species", stats = "n", total = TRUE)
   expect_false("Total" %in% one$variable)                  # one variable: no total column
-  expect_error(desc_stats(iris, fmt = "{mean} ± {geomean}"), "Unknown statistic")
-  expect_error(desc_stats(iris, fmt = "no placeholder"), "no \\{statistic\\}")
-  expect_error(desc_stats(iris, fmt = c(a = "{n}", a = "{mean}")), "duplicated")
-  expect_error(desc_stats(iris, fmt = "{q150}"), "between q0 and q100")
-  expect_error(desc_stats(iris, fmt = c(variable = "{n}")), "clash")
-  expect_warning(desc_stats(iris, fmt = "{mean}", type = "full"), "ignored")
+  expect_error(desc_old(iris, fmt = "{mean} ± {geomean}"), "Unknown statistic")
+  expect_error(desc_old(iris, fmt = "no placeholder"), "no \\{statistic\\}")
+  expect_error(desc_old(iris, fmt = c(a = "{n}", a = "{mean}")), "duplicated")
+  expect_error(desc_old(iris, fmt = "{q150}"), "between q0 and q100")
+  expect_error(desc_old(iris, fmt = c(variable = "{n}")), "clash")
+  expect_warning(desc_old(iris, fmt = "{mean}", type = "full"), "ignored")
 })
 
 test_that("desc_stats engine matches base R for many random groups", {
   set.seed(42)
   d <- data.frame(g = sample(letters[1:15], 600, TRUE), x = rgamma(600, 3), y = rnorm(600))
   d$x[sample(600, 50)] <- NA
-  r <- desc_stats(d, by = "g", stats = c("n", "median", "q1", "q3", "mad", "quantile",
+  r <- desc_old(d, by = "g", stats = c("n", "median", "q1", "q3", "mad", "quantile",
                                           "skew", "kurt"), probs = c(0.1, 0.9))
   for (gg in c("a", "h", "o")) {
     x <- d$x[d$g == gg & !is.na(d$x)]
@@ -758,7 +979,7 @@ test_that("desc_stats engine matches base R for many random groups", {
 test_that("desc_stats skew / kurt need 3 / 4 values and non-zero spread", {
   d <- data.frame(g = c("a", "a", "b", "b", "b", "c", "c", "c", "c"),
                   x = c(1, 2, 1, 2, 4, 5, 5, 5, 5))
-  r <- desc_stats(d, by = "g", stats = c("n", "skew", "kurt"))
+  r <- desc_old(d, by = "g", stats = c("n", "skew", "kurt"))
   expect_true(is.na(r$skew[1]))                          # n = 2
   expect_false(is.na(r$skew[2])); expect_true(is.na(r$kurt[2]))   # n = 3
   expect_true(is.na(r$skew[3]))                          # constant values
@@ -766,51 +987,51 @@ test_that("desc_stats skew / kurt need 3 / 4 values and non-zero spread", {
 
 test_that("desc_stats ci_low / ci_high bound the mean", {
   x <- mtcars$mpg
-  r <- desc_stats(mtcars, cols = "mpg", type = "mean_ci")
+  r <- desc_old(mtcars, cols = "mpg", type = "mean_ci")
   expect_identical(names(r), c("variable", "n", "mean", "ci_low", "ci_high"))
   half <- qt(0.975, 31) * sd(x) / sqrt(32)
   expect_equal(c(r$ci_low, r$ci_high), mean(x) + c(-1, 1) * half)
-  f <- desc_stats(mtcars, cols = "mpg", fmt = "{mean:1} ({ci_low:1}, {ci_high:1})")
+  f <- desc_old(mtcars, cols = "mpg", fmt = "{mean:1} ({ci_low:1}, {ci_high:1})")
   expect_identical(f[[2]], sprintf("%.1f (%.1f, %.1f)", mean(x), mean(x) - half, mean(x) + half))
 })
 
 test_that("desc_stats min_n hides statistics of small groups", {
-  r <- desc_stats(mtcars, cols = "mpg", by = "carb", stats = c("n", "mean", "sd"), min_n = 3)
+  r <- desc_old(mtcars, cols = "mpg", by = "carb", stats = c("n", "mean", "sd"), min_n = 3)
   small <- r$n < 3
   expect_true(any(small))
   expect_true(all(is.na(r$mean[small]) & is.na(r$sd[small])))
   expect_false(anyNA(r$mean[!small]))
   expect_identical(r$n, as.integer(table(mtcars$carb)))  # counts stay
-  t <- desc_stats(mtcars, cols = "mpg", by = "carb", stats = "mean", min_n = 3, total = TRUE)
+  t <- desc_old(mtcars, cols = "mpg", by = "carb", stats = "mean", min_n = 3, total = TRUE)
   expect_false(is.na(t$mean[nrow(t)]))                   # total row has 32 values
-  expect_error(desc_stats(mtcars, min_n = 0), "min_n")
+  expect_error(desc_old(mtcars, min_n = 0), "min_n")
 })
 
 test_that("desc_stats digits per variable", {
-  r <- desc_stats(mtcars, cols = c("mpg", "wt", "qsec"), type = "mean",
+  r <- desc_old(mtcars, cols = c("mpg", "wt", "qsec"), type = "mean",
                   digits = c(1, wt = 3))
   expect_equal(r$mean, c(round(mean(mtcars$mpg), 1), round(mean(mtcars$wt), 3),
                          round(mean(mtcars$qsec), 1)))
-  r2 <- desc_stats(mtcars, cols = c("mpg", "wt"), type = "mean", digits = c(wt = 1))
+  r2 <- desc_old(mtcars, cols = c("mpg", "wt"), type = "mean", digits = c(wt = 1))
   expect_equal(r2$mean, c(mean(mtcars$mpg), round(mean(mtcars$wt), 1)))   # mpg unrounded
-  f <- desc_stats(mtcars, cols = c("mpg", "wt"), fmt = "{mean}", digits = c(mpg = 0, wt = 3))
+  f <- desc_old(mtcars, cols = c("mpg", "wt"), fmt = "{mean}", digits = c(mpg = 0, wt = 3))
   expect_identical(f[[2]], c(sprintf("%.0f", mean(mtcars$mpg)), sprintf("%.3f", mean(mtcars$wt))))
-  expect_error(desc_stats(mtcars, digits = c(zz = 1)), "not in `cols`")
-  expect_error(desc_stats(mtcars, digits = c(1, 2)), "at most one unnamed")
-  expect_error(desc_stats(mtcars, digits = -1), "non-negative")
+  expect_error(desc_old(mtcars, digits = c(zz = 1)), "not in `cols`")
+  expect_error(desc_old(mtcars, digits = c(1, 2)), "at most one unnamed")
+  expect_error(desc_old(mtcars, digits = -1), "non-negative")
 })
 
 test_that("desc_stats labels rename variables in both shapes", {
   lab <- c(mpg = "Miles/gallon", wt = "Weight (1000 lbs)")
-  r <- desc_stats(mtcars, cols = c("mpg", "wt", "hp"), type = "mean", labels = lab)
+  r <- desc_old(mtcars, cols = c("mpg", "wt", "hp"), type = "mean", labels = lab)
   expect_identical(r$variable, c("Miles/gallon", "Weight (1000 lbs)", "hp"))
-  w <- desc_stats(mtcars, cols = c("mpg", "wt"), by = "am", stats = "mean",
+  w <- desc_old(mtcars, cols = c("mpg", "wt"), by = "am", stats = "mean",
                   labels = lab, shape = "wide", digits = c(wt = 2))
   expect_identical(names(w), c("am", unname(lab)))
   expect_equal(w[[3]], as.vector(round(tapply(mtcars$wt, mtcars$am, mean), 2)))
-  expect_error(desc_stats(mtcars, labels = c("x")), "named")
-  expect_error(desc_stats(mtcars, labels = c(zz = "x")), "not in `cols`")
-  expect_error(desc_stats(mtcars, cols = c("mpg", "wt"), labels = c(mpg = "wt")),
+  expect_error(desc_old(mtcars, labels = c("x")), "named")
+  expect_error(desc_old(mtcars, labels = c(zz = "x")), "not in `cols`")
+  expect_error(desc_old(mtcars, cols = c("mpg", "wt"), labels = c(mpg = "wt")),
                "same name")
 })
 
@@ -818,22 +1039,22 @@ test_that("desc_stats labels rename variables in both shapes", {
 test_that("desc_stats total adds row and column totals to a count table", {
   ir <- iris
   ir$Sepal.Width[c(1, 60, 61)] <- NA
-  w <- desc_stats(ir, by = "Species", stats = "n", total = TRUE, shape = "wide")
+  w <- desc_old(ir, by = "Species", stats = "n", total = TRUE, shape = "wide")
   expect_identical(names(w), c("Species", names(iris)[1:4], "Total"))
   expect_identical(as.character(w$Species), c(levels(iris$Species), "Total"))
   expect_identical(w$Sepal.Width, c(49L, 48L, 50L, 147L))
   expect_identical(w$Total, c(199L, 198L, 200L, 597L))
   expect_identical(w$Total[4], sum(w$Total[1:3]))       # grand total both ways
-  w2 <- desc_stats(ir, by = "Species", stats = c("n", "n_miss"), total = TRUE, shape = "wide")
+  w2 <- desc_old(ir, by = "Species", stats = c("n", "n_miss"), total = TRUE, shape = "wide")
   expect_identical(w2$Total_n_miss, c(1L, 2L, 0L, 3L))
 })
 
 test_that("desc_stats total variable only holds counts", {
-  r <- desc_stats(iris, type = "mean_sd", total = TRUE)
+  r <- desc_old(iris, type = "mean_sd", total = TRUE)
   expect_identical(r$variable, c(names(iris)[1:4], "Total"))
   expect_identical(r$n[5], 600L)
   expect_true(is.na(r$mean[5]) && is.na(r$sd[5]))
-  w <- desc_stats(iris, cols = 1:2, by = "Species", type = "mean_sd", total = TRUE,
+  w <- desc_old(iris, cols = 1:2, by = "Species", type = "mean_sd", total = TRUE,
                   shape = "wide")
   expect_true("Total_n" %in% names(w))
   expect_false(any(c("Total_mean", "Total_sd") %in% names(w)))   # empty columns dropped
@@ -842,30 +1063,301 @@ test_that("desc_stats total variable only holds counts", {
 })
 
 test_that("desc_stats total with fmt keeps count-only templates", {
-  r <- desc_stats(mtcars, cols = c("mpg", "hp"), by = "am",
+  r <- desc_old(mtcars, cols = c("mpg", "hp"), by = "am",
                   fmt = c(N = "{n}", MS = "{mean:1} ± {sd:1}"), total = TRUE)
   tv <- r[variable == "Total"]
   expect_identical(tv$N, c("38", "26", "64"))               # mpg n + hp n
   expect_true(all(is.na(tv$MS)))
-  w <- desc_stats(mtcars, cols = c("mpg", "hp"), by = "am", fmt = "{mean} ± {sd}",
+  w <- desc_old(mtcars, cols = c("mpg", "hp"), by = "am", fmt = "{mean} ± {sd}",
                   total = TRUE, shape = "wide")
   expect_identical(names(w), c("am", "mpg", "hp"))         # no total variable
-  expect_error(desc_stats(data.frame(Total = 1:3, b = 2:4), stats = "n", total = TRUE),
+  expect_error(desc_old(data.frame(Total = 1:3, b = 2:4), stats = "n", total = TRUE),
                "variable name")
-  expect_error(desc_stats(mtcars, cols = c("mpg", "wt"), stats = "n", total = TRUE,
+  expect_error(desc_old(mtcars, cols = c("mpg", "wt"), stats = "n", total = TRUE,
                           labels = c(wt = "Total")), "variable name")
 })
 
 test_that("desc_stats rejects by columns named like statistics", {
   d <- data.frame(n = rep(1:2, 5), y = 1:10)
-  expect_error(desc_stats(d, cols = "y", by = "n", type = "mean"), "'n'")
+  expect_error(desc_old(d, cols = "y", by = "n", type = "mean"), "'n'")
   d2 <- data.frame(q50 = rep(1:2, 5), y = 1:10)
-  expect_error(desc_stats(d2, cols = "y", by = "q50", type = "quantile"), "'q50'")
+  expect_error(desc_old(d2, cols = "y", by = "q50", type = "quantile"), "'q50'")
 })
 
 test_that("desc_stats fmt shows values rounding to zero without a minus sign", {
   d <- data.frame(y = c(-0.001, -0.002, -0.003))
-  expect_identical(desc_stats(d, cols = "y", fmt = c(m = "{mean:2}"))$m, "0.00")
+  expect_identical(desc_old(d, cols = "y", fmt = c(m = "{mean:2}"))$m, "0.00")
+})
+
+test_that("desc_stats agrees with base R on every statistic, group by group", {
+  set.seed(1)
+  n <- 400
+  d <- data.frame(g = sample(c(NA, 1:30), n, TRUE), h = sample(c("a", "b"), n, TRUE),
+                  x = round(rnorm(n, 50, 9), 1), i = sample(-3:40, n, TRUE))
+  d$x[sample(n, 40)] <- NA
+  d$i[sample(n, 40)] <- NA
+  r <- desc_old(d, cols = c("x", "i"), by = c("g", "h"), type = "full")
+  key <- function(g, h) paste(g, h)
+  expect_identical(nrow(r), 2L * length(unique(key(d$g, d$h))))
+  for (k in seq_len(nrow(r))) {
+    v <- d[[r$variable[k]]][key(d$g, d$h) == key(r$g[k], r$h[k])]
+    v <- as.numeric(v[!is.na(v)])
+    m <- length(v)
+    expect_identical(r$n[k], m)
+    if (!m) { expect_true(is.na(r$mean[k])); next }
+    q <- quantile(v, c(0, 1, 0.5, 0.25, 0.75), names = FALSE)
+    expect_equal(c(r$min[k], r$max[k], r$median[k], r$q1[k], r$q3[k], r$iqr[k], r$mad[k], r$mean[k]),
+                 c(q, q[5] - q[4], mad(v), mean(v)))
+    expect_equal(r$sd[k], sd(v))
+  }
+})
+
+test_that("desc_stats skew / kurt are NA for equal values and exact far from zero", {
+  d <- data.frame(g = rep(1:40, each = 7), x = rep(seq(0.1, 4, by = 0.1), each = 7))
+  r <- desc_old(d, by = "g", stats = c("sd", "skew", "kurt"))
+  expect_true(all(r$sd == 0))
+  expect_true(all(is.na(r$skew)) && all(is.na(r$kurt)))
+  x <- c(1, 2, 4, 8, 16) / 16
+  near <- desc_old(data.frame(x = x), stats = c("skew", "kurt"))
+  far  <- desc_old(data.frame(x = x + 2^20), stats = c("skew", "kurt"))
+  expect_equal(far, near, tolerance = 1e-6)      # also without 80-bit long double
+})
+
+test_that("desc_stats reads integer64 columns as numbers", {
+  x <- structure(c(4.94065645841247e-324, 9.88131291682493e-324, 1.48219693752374e-323,
+                   1.97626258336499e-323, -0), class = "integer64")   # 1, 2, 3, 4, NA
+  r <- desc_old(data.table::data.table(x = x), stats = c("n", "n_miss", "max", "mean", "median"))
+  expect_identical(as.list(r)[-1], list(n = 4L, n_miss = 1L, max = 4, mean = 2.5, median = 2.5))
+})
+
+test_that("desc_stats quantiles of infinite values follow stats::quantile", {
+  for (x in list(c(1, Inf, Inf, Inf), c(-Inf, 2, 3), c(1, 2, Inf))) {
+    r <- desc_old(data.frame(x = x), type = "five_number")
+    expect_identical(unlist(r[, -(1:2)], use.names = FALSE),
+                     quantile(x, names = FALSE))
+  }
+  expect_true(is.na(desc_old(data.frame(x = c(1, Inf, Inf)), stats = "mad")$mad))
+})
+
+test_that("desc_stats refuses tables that would lose a column", {
+  d <- data.frame(g = 1:2, a = 1:2)
+  expect_error(desc_old(d, "a", "g", stats = "mean", shape = "wide", labels = c(a = "g")),
+               "several columns named 'g'")
+  dup <- data.frame(a = 1:2, a = 3:4, b = 5:6, check.names = FALSE)
+  expect_error(desc_old(dup), "several columns named 'a'")
+  expect_identical(desc_old(dup, "b", stats = "max")$max, 6)   # unaffected column
+  tot <- data.frame(g = 1:2, Total_w = NA_real_, b = 1:2)        # looks like a total column
+  w <- desc_old(tot, by = "g", type = "mean_sd", total = TRUE, shape = "wide")
+  expect_true(all(c("Total_w_mean", "Total_w_sd", "Total_n") %in% names(w)))
+  expect_false("Total_mean" %in% names(w))
+  d$m <- I(matrix(1:4, 2))
+  expect_error(desc_old(d), "matrix column")
+})
+
+test_that("desc_stats percentile names stay apart or give a clear error", {
+  r <- desc_old(data.frame(x = 1:10), stats = "quantile", probs = c(0.5, 0.5, 0.25))
+  expect_identical(names(r), c("variable", "q50", "q25"))
+  expect_identical(ncol(desc_old(data.frame(x = 1:10), stats = "quantile",
+                                   probs = c(1 / 3, 0.3333333333))), 3L)
+  expect_error(desc_old(data.frame(x = 1:10), stats = c("q1", "quantile"), probs = 0.01),
+               "quartiles")
+})
+
+test_that("desc_stats is silent for empty input and all-NA columns", {
+  expect_silent(r0 <- desc_old(iris[0, ], by = "Species", type = "full", total = TRUE))
+  expect_identical(unique(r0$n), 0L)
+  for (nf in list("variable", "Species", NULL))
+    expect_identical(nrow(desc_stats(iris[0, ], by = "Species", total = FALSE, names_from = nf)), 0L)
+  expect_silent(r <- desc_old(data.frame(g = 1:2, x = NA_real_), by = "g", type = "full"))
+  expect_identical(r$n, c(0L, 0L))
+})
+
+test_that("desc_stats is not confused by column names used internally", {
+  nm <- c("gid", "first", "groups", "dt", "x", "b", "keep", "label", "res", "rows")
+  d <- as.data.frame(stats::setNames(rep(list(c(1, 1, 2, 2)), 10), nm))
+  d$val <- 1:4
+  for (k in nm) {
+    expect_identical(desc_old(d, "val", k, stats = "mean")$mean, c(1.5, 3.5))
+    r <- desc_stats(d, "val", c(k, setdiff(nm, k)[1]), "mean", names_from = k, total = TRUE)
+    expect_identical(r$Total, c(1.5, 3.5, 2.5))
+  }
+})
+
+test_that("desc_stats default is the wide mean / sd report of desc_stats", {
+  tpl <- "{mean} \u00b1 {sd}"
+  v <- c("mpg", "hp", "wt")
+  expect_identical(desc_stats(mtcars, v, "cyl"),
+                   desc_stats(mtcars, v, "cyl", fmt = tpl, total = TRUE, shape = "wide"))
+  expect_identical(desc_stats(iris, by = "Species"),
+                   desc_stats(iris, by = "Species", fmt = tpl, total = TRUE, shape = "wide"))
+  expect_identical(desc_stats(iris), desc_stats(iris, fmt = tpl, shape = "wide"))
+  expect_silent(desc_stats(mtcars, v, "cyl"))
+  expect_identical(desc_stats(mtcars, c(1, 4, 6), 2), desc_stats(mtcars, v, "cyl"))
+})
+
+test_that("desc_stats statistic names and presets give unrounded numbers, no total", {
+  v <- c("mpg", "wt")
+  r <- desc_stats(mtcars, v, "cyl", c("n", "mean", "sd"))
+  expect_identical(r, desc_stats(mtcars, v, "cyl", stats = c("n", "mean", "sd"), shape = "wide"))
+  expect_identical(r$cyl, c(4, 6, 8))
+  for (p in c("full", "common", "five_number", "mean_ci"))
+    expect_identical(desc_stats(mtcars, v, "cyl", p),
+                     desc_stats(mtcars, v, "cyl", type = p, shape = "wide"))
+  expect_identical(desc_stats(iris, by = "Species", stats = "n", total = TRUE),
+                   desc_stats(iris, by = "Species", stats = "n", total = TRUE, shape = "wide"))
+  expect_identical(desc_stats(iris, by = "Species", stats = "mean_sd", total = TRUE),
+                   desc_stats(iris, by = "Species", type = "mean_sd", total = TRUE, shape = "wide"))
+})
+
+test_that("desc_stats takes percentiles in the order asked", {
+  r <- desc_stats(mtcars, "mpg", "cyl", c("q97.5", "mean", "q2.5", "q1"))
+  expect_identical(names(r), c("cyl", "mpg_q97.5", "mpg_mean", "mpg_q2.5", "mpg_q1"))
+  x <- mtcars$mpg[mtcars$cyl == 6]
+  expect_equal(unlist(r[2, -1], use.names = FALSE),
+               c(quantile(x, 0.975), mean(x), quantile(x, 0.025), quantile(x, 0.25)),
+               ignore_attr = TRUE)
+})
+
+test_that("desc_stats names_from puts groups into the columns", {
+  v <- c("mpg", "wt")
+  r <- desc_stats(mtcars, v, "cyl", names_from = "cyl")
+  w <- desc_stats(mtcars, v, "cyl")
+  expect_identical(names(r), c("variable", "4", "6", "8", "Total"))
+  expect_identical(r$variable, v)
+  expect_identical(unlist(r[1, -1], use.names = FALSE), w$mpg)
+  expect_identical(unlist(r[2, -1], use.names = FALSE), w$wt)
+  expect_identical(desc_stats(mtcars, c(1, 6), 2, names_from = 2), r)
+  d <- data.frame(g = c(10, 9, 9, 10), x = 1:4)          # numeric, not text order
+  expect_identical(names(desc_stats(d, by = "g", stats = "mean", names_from = "g")),
+                   c("variable", "9", "10"))
+  b <- desc_stats(mtcars, "mpg", c("am", "cyl"), "mean", names_from = c("variable", "cyl"))
+  expect_identical(names(b), c("am", "mpg_4", "mpg_6", "mpg_8"))
+  one <- desc_stats(mtcars, v, "cyl", "mean", names_from = c("cyl", "variable"))
+  expect_identical(names(one), c("4_mpg", "4_wt", "6_mpg", "6_wt", "8_mpg", "8_wt"))
+  expect_identical(nrow(one), 1L)
+})
+
+test_that("desc_stats subtotals are computed from the records", {
+  r <- desc_stats(mtcars, "mpg", c("am", "cyl"), c("n", "mean"), names_from = "cyl",
+                  total = TRUE)
+  expect_identical(r$am, c("0", "1", "Total"))
+  expect_identical(names(r)[c(3, 9:10)], c("4_n", "Total_n", "Total_mean"))
+  expect_equal(r$Total_mean, c(mean(mtcars$mpg[mtcars$am == 0]),
+                               mean(mtcars$mpg[mtcars$am == 1]), mean(mtcars$mpg)))
+  expect_equal(r[["4_mean"]][3], mean(mtcars$mpg[mtcars$cyl == 4]))
+  expect_identical(r$Total_n, c(19L, 13L, 32L))
+  txt <- desc_stats(mtcars, c("mpg", "wt"), c("am", "cyl"), names_from = "cyl")
+  expect_false(anyNA(txt))
+  f <- transform(mtcars, am = factor(am, labels = c("auto", "manual")))
+  rf <- desc_stats(f, "mpg", c("am", "cyl"), names_from = "cyl")
+  expect_identical(levels(rf$am), c("auto", "manual", "Total"))
+  expect_identical(as.character(rf$am), c("auto", "manual", "Total"))
+})
+
+test_that("desc_stats handles missing combinations and NA groups", {
+  d <- data.frame(a = c("x", "x", "y", NA), b = c("p", "q", "p", "q"), v = c(1, 2, 3, 4))
+  r <- desc_stats(d, "v", c("a", "b"), c("n", "mean"), names_from = "b")
+  expect_identical(r$a, c("x", "y", NA))
+  expect_identical(r$q_n, c(1L, 0L, 1L))
+  expect_identical(r$q_mean, c(2, NA, 4))
+  t <- desc_stats(d, "v", c("a", "b"), "{n}", names_from = "b")
+  expect_identical(t$a, c("x", "y", NA, "Total"))
+  expect_identical(t$Total, c("2", "1", "1", "4"))
+  expect_identical(nrow(desc_stats(d[0, ], "v", "a", "mean")), 0L)
+})
+
+test_that("desc_stats passes options on and rejects wrong ones", {
+  r <- desc_stats(mtcars, c("mpg", "wt"), "cyl", digits = 1, labels = c(wt = "Weight"),
+                  total = FALSE, out_type = "df")
+  expect_s3_class(r, "data.frame", exact = TRUE)
+  expect_identical(names(r), c("cyl", "mpg", "Weight"))
+  expect_identical(r$mpg[1], sprintf("%.1f \u00b1 %.1f", mean(mtcars$mpg[mtcars$cyl == 4]),
+                                     sd(mtcars$mpg[mtcars$cyl == 4])))
+  expect_error(desc_stats(mtcars, by = "cyl", names_from = "am"), "names_from")
+  expect_error(desc_stats(mtcars, by = "cyl", foo = 1), "Unknown argument")
+  expect_error(desc_stats(mtcars, "mpg", "cyl", "mean", "cyl", TRUE), "must be named")
+  expect_error(desc_stats(mtcars, by = "cyl", stats = c("{n}", "mean")), "mixes")
+  expect_error(desc_stats(mtcars, by = "cyl", stats = c("mean_sd", "min")), "only entry")
+  expect_error(desc_stats(mtcars, by = "cyl", stats = "geomean"), "Unknown statistic")
+  expect_error(desc_stats(mtcars, by = "cyl", stats = "q150"), "between q0 and q100")
+  expect_error(desc_stats(as.list(mtcars), by = "cyl"), "data.frame")
+})
+
+test_that("desc_stats names_from = NULL is the long shape", {
+  v <- c("mpg", "wt")
+  r <- desc_stats(mtcars, v, "cyl", c("n", "mean"), names_from = NULL)
+  expect_identical(names(r), c("cyl", "variable", "n", "mean"))
+  expect_identical(r$cyl, rep(c(4, 6, 8), 2))
+  expect_identical(r, desc_stats(mtcars, v, "cyl", stats = c("n", "mean"), shape = "long"))
+  expect_identical(names(desc_stats(mtcars, v, "cyl", names_from = NULL)),
+                   c("cyl", "variable", "mean \u00b1 sd"))
+  expect_error(desc_stats(mtcars, v, "cyl", names_from = "cyl", shape = "long"), "not both")
+})
+
+test_that("desc_stats counts records without needing a numeric column", {
+  d <- data.frame(sex = c("M", "F", "M", NA), farm = c("A", "A", "B", "B"))
+  r <- desc_stats(d, by = c("farm", "sex"), stats = "count", names_from = "sex", total = TRUE)
+  expect_identical(names(r), c("farm", "F", "M", "NA", "Total"))
+  expect_identical(r$M, c(1L, 1L, 2L))
+  expect_identical(r$F, c(1L, 0L, 1L))                   # absent combination: 0
+  expect_identical(r$Total, c(2L, 2L, 4L))
+  expect_identical(as.list(desc_stats(d, by = "farm", stats = "count")),
+                   list(farm = c("A", "B"), count = c(2L, 2L)))
+  expect_identical(desc_stats(d, stats = "count")$count, 4L)
+  x <- data.frame(g = c(1, 1, 2), v = c(NA, 1, 2))       # n: values, count: records
+  expect_identical(as.list(desc_stats(x, "v", "g", c("n", "n_miss", "count"))),
+                   list(g = c(1, 2), v_n = c(1L, 1L), v_n_miss = c(1L, 0L), v_count = c(2L, 1L)))
+  expect_identical(desc_stats(x, "v", "g", "count", na_rm = FALSE)$v, c(2L, 1L))
+  expect_error(desc_stats(d, by = "farm", stats = "mean"), "count records")
+  expect_identical(nrow(desc_stats(d[0, ], by = "farm", stats = c("count", "prop_all"))), 0L)
+})
+
+test_that("desc_stats proportions match prop.table", {
+  tab <- table(mtcars$am, mtcars$cyl)
+  by  <- c("am", "cyl")
+  get <- function(st, ...) {
+    r <- desc_stats(mtcars, by = by, stats = st, names_from = "cyl", ...)
+    unname(as.matrix(r[, -1]))
+  }
+  raw <- function(x) unname(matrix(as.numeric(x), nrow(x)))
+  expect_equal(get("prop_row"), raw(prop.table(tab, 1)))
+  expect_equal(get("prop_col"), raw(prop.table(tab, 2)))
+  expect_equal(get("prop_all"), raw(prop.table(tab)))
+  full <- addmargins(tab)
+  expect_equal(get("count", total = TRUE), raw(full))
+  expect_equal(get("prop_all", total = TRUE), raw(full / 32))
+  expect_equal(get("prop_row", total = TRUE), raw(full / full[, 4]))
+  expect_equal(get("prop_col", total = TRUE), raw(t(t(full) / full[3, ])))
+  # one group: the share of all records
+  one <- desc_stats(mtcars, by = "cyl", stats = c("count", "prop_col"))
+  expect_equal(one$prop_col, c(11, 7, 14) / 32)
+  # the same shares for every variable
+  two <- desc_stats(mtcars, c("mpg", "wt"), by, "prop_row", names_from = "cyl")
+  expect_equal(two[["4"]], rep(raw(prop.table(tab, 1))[, 1], 2))
+})
+
+test_that("desc_stats count templates show 0 for absent combinations", {
+  d <- data.frame(a = c("x", "x", "y"), b = c("p", "q", "p"), v = 1:3)
+  r <- desc_stats(d, by = c("a", "b"), stats = "{count} ({prop_row:1%})", names_from = "b")
+  expect_identical(names(r), c("a", "p", "q", "Total"))    # no variable involved
+  expect_identical(r$a, c("x", "y", "Total"))
+  expect_identical(r$q, c("1 (50.0%)", "0 (0.0%)", "1 (33.3%)"))
+  expect_identical(r$Total, c("2 (100.0%)", "1 (100.0%)", "3 (100.0%)"))
+  m <- desc_stats(d, "v", c("a", "b"), "{mean:1} ({n})", names_from = "b")
+  expect_identical(m$q, c("2.0 (1)", NA, "2.0 (1)"))
+})
+
+test_that("desc_stats count and proportions are not added up over variables", {
+  r <- desc_stats(mtcars, c("mpg", "wt"), "am", c("n", "count", "prop_col"), total = TRUE)
+  expect_true("Total_n" %in% names(r))
+  expect_false(any(c("Total_count", "Total_prop_col") %in% names(r)))
+  expect_identical(r$Total_n, c(38L, 26L, 64L))
+})
+
+test_that("desc_stats keeps groups with the same text in separate rows", {
+  d <- data.frame(g = c(0.1 + 0.2, 0.3), x = 1:2)
+  expect_identical(nrow(desc_stats(d, "x", "g")), 3L)
+  expect_error(desc_stats(d, "x", "g", names_from = "g"), "several columns named '0.3'")
 })
 ```
 
@@ -1068,7 +1560,7 @@ test_that("top_perc statistics match desc_stats on the selected records", {
   sel <- data.table::as.data.table(res$data)
   sel[, trait := variable]                 # `variable` is reserved in desc_stats()
   ref <- desc_stats(sel, cols = "value", by = c("am", "trait"),
-                    stats = c("n", "mean", "sd", "cv", "skew"))
+                    stats = c("n", "mean", "sd", "cv", "skew"), names_from = NULL)
   expect_identical(names(res$stat), c("am", "variable", "n", "mean", "sd", "cv", "skew",
                                       "selection"))
   expect_equal(res$stat$mean, ref$mean[match(paste(res$stat$am, res$stat$variable),

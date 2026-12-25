@@ -134,18 +134,16 @@ export_scenarios(sc, path = "gblup_runs", na = ".")
 ### 描述统计
 
 ```r
-desc_stats(data, cols = NULL, by = NULL, type = "common", stats = NULL,
-           total = FALSE, total_label = "Total", min_n = 1,
-           probs = c(0, .25, .5, .75, 1), conf_level = 0.95, na_rm = TRUE,
-           digits = NULL, fmt = NULL, labels = NULL, shape = "long",
-           sep = "_", out_type = "dt")
+desc_stats(data, cols = NULL, by = NULL, stats = "{mean} ± {sd}", names_from = "variable", ...)
 ```
 
-- `type`：`"common"`、`"full"`、`"mean_sd"`、`"mean_se"`、`"mean_ci"`、`"median_iqr"`、`"median_mad"`、`"robust"`、`"five_number"`、`"quantile"`、`"mean"`、`"median"`。
-- 报告表：`fmt = "{mean} ± {sd}", total = TRUE, shape = "wide"`。模板占位符：`{sd:1}` 指定小数位，`{cv:1%}` 输出百分比，`{q2.5}` 输出百分位数。
-- 计数交叉表：`stats = "n", total = TRUE, shape = "wide"`。
-- 小样本组：`min_n = 3`，保留 n、其他统计量为 NA。
-- 显示名：`labels = c(adg = "日增重 (g)")`；按变量设小数位：`digits = c(2, adg = 0)`。
+自 mintyr 0.2.4 起默认返回**宽表**（0.2.3 默认是长格式和 `type = "common"`）。`cols`、`by`、`names_from` 都可写列名或列号。
+
+- 报告表：`desc_stats(d, c("adg", "bf"), "farm")` 得到带合计行的均值 ± SD。其他文本：`"{mean:1} ({n})"`、`"{cv:1%}"`、`"{median:1} [{q1:1}, {q3:1}]"`；`{sd:1}` 指定小数位。
+- 数值（不四舍五入、无合计）：`stats = c("n", "mean", "sd", "q2.5")`，或一个预设：`"common"`、`"full"`、`"mean_sd"`、`"mean_se"`、`"mean_ci"`、`"median_iqr"`、`"median_mad"`、`"robust"`、`"five_number"`。
+- `names_from = "farm"`：各组在列、变量在行；两个分组列时自动填小计。`names_from = NULL`：长格式。
+- 统计记录数（不需要 `cols`）：`stats = "count"` 或 `"{count} ({prop_row:1%})"`，配合 `by = c("farm", "sex"), names_from = "sex"`；另有 `prop_col`、`prop_all`。`n` 是变量的非缺失数，`count` 是全部记录数。
+- 其他选项按名称写：`total`、`total_label`、`digits = c(2, adg = 0)`、`labels = c(adg = "日增重 (g)")`、`min_n = 3`、`conf_level`、`na_rm`、`sep`、`out_type`。旧参数 `type`、`fmt`、`probs`、`shape` 仍可用。
 
 ```r
 top_perc(data, perc, cols, by = NULL, keep_data = FALSE,

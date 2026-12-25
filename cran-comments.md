@@ -1,13 +1,8 @@
 ## Update
 
-This is a patch release (0.2.1 -> 0.2.2) with bug fixes:
-
-* `top_perc()` no longer selects one record too few because of
-  floating-point rounding (e.g. top 29% of 100 records).
-* Clear errors instead of duplicated / overwritten columns when input column
-  names clash with names created by `nest_cv()`, `w2l_split()`,
-  `import_csv()`, `import_xlsx()`, `desc_stats()` and `top_perc()`.
-* Minor formatting fixes (`"-0.00"` shown as `"0.00"`).
+This release simplifies `desc_stats()` (wide tables by default, fewer
+arguments), fixes bugs in it, and contains the first compiled code of the
+package (one C++ file, no additional dependencies). See NEWS.md for details.
 
 ## R CMD check results
 

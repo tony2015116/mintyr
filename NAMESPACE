@@ -52,11 +52,9 @@ importFrom(readxl,
 )
 importFrom(stats,
   as.formula,
-  mad,
-  median,
   qt,
-  quantile,
-  sd
+  quantile
 )
 importFrom(utils,combn)
 importFrom(writexl,write_xlsx)
+useDynLib(mintyr, .registration = TRUE, .fixes = "C_")

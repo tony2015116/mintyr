@@ -1,3 +1,60 @@
+# mintyr 0.2.4
+
+## Breaking changes
+
+* `desc_stats()` now returns a **wide** table by default and has five main
+  arguments: `data`, `cols`, `by`, `stats` and `names_from`. The order of the
+  first three is unchanged. Calls without `shape` used to give the long shape;
+  add `names_from = NULL` to get it back. Calls without any statistic used to
+  give the numbers of `"common"`; they now give a report table of
+  `"mean ± sd"` with a total row, add `stats = "common"` for the numbers.
+  All other arguments are options in `...` and must be named. The older
+  `type`, `fmt`, `probs` and `shape` still work, and calls that state both the
+  statistics and `shape` return the same tables as before.
+
+## New features
+
+* `stats` of `desc_stats()` takes text templates (`"{mean:1} ({n})"`),
+  statistic names including percentiles (`c("n", "mean", "q2.5")`) or one
+  preset (`"mean_sd"`).
+* `names_from` chooses what becomes the columns: the variables (default), one
+  or more grouping columns, or nothing (`NULL`, long shape). With two grouping
+  columns the subtotals of rows and columns are computed from the records.
+* `desc_stats()` counts records and their proportions: `count`, `prop_row`,
+  `prop_col` and `prop_all`, e.g. `stats = "{count} ({prop_row:1%})"`. No
+  numeric column is needed for this.
+
+## Performance
+
+* `desc_stats()` computes the statistics in a small C++ routine (also used by
+  `top_perc()`, whose time is mostly spent on selecting the records). Rows are
+  grouped once and columns are read in place, so tables with many variables or
+  many groups are much faster and need less memory. The package now contains
+  compiled code: installing from source needs a compiler (Rtools on Windows);
+  CRAN binaries do not.
+* Group means are now identical to `mean()` in base R down to the last bit.
+  Rounded values that lie exactly halfway (a mean of 28.075 shown with two
+  decimals) can therefore differ from 0.2.3 by one in the last digit.
+
+## Bug fixes
+
+* `skew` and `kurt` are `NA` for groups whose values are all equal; rounding
+  errors could give arbitrary numbers. They are also more accurate for values
+  far from zero.
+* `integer64` columns gave wrong statistics; they are now treated as numbers.
+* Quantiles of data with infinite values follow `stats::quantile()` instead of
+  being `NaN`.
+* `desc_stats(shape = "wide")` stops when a label equals a `by` column, which
+  used to overwrite the groups, and no longer drops empty columns of variables
+  whose name starts with the total label (e.g. `Total_weight`).
+* `desc_stats()` stops when a summarised or grouping column name occurs more
+  than once in `data`; the second column used to be ignored silently.
+* Duplicated `probs` are used once, percentiles that are very close get
+  distinct names, and asking for `q1` / `q3` together with the 1% / 3%
+  percentile gives a clear error.
+* No more `min()` / `max()` warnings for empty input or all-`NA` columns, and a
+  clear error for matrix columns.
+
 # mintyr 0.2.3
 
 ## New features

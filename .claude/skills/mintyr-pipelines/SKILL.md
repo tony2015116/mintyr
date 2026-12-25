@@ -134,18 +134,16 @@ export_scenarios(sc, path = "gblup_runs", na = ".")
 ### Descriptive statistics
 
 ```r
-desc_stats(data, cols = NULL, by = NULL, type = "common", stats = NULL,
-           total = FALSE, total_label = "Total", min_n = 1,
-           probs = c(0, .25, .5, .75, 1), conf_level = 0.95, na_rm = TRUE,
-           digits = NULL, fmt = NULL, labels = NULL, shape = "long",
-           sep = "_", out_type = "dt")
+desc_stats(data, cols = NULL, by = NULL, stats = "{mean} ± {sd}", names_from = "variable", ...)
 ```
 
-- `type`: `"common"`, `"full"`, `"mean_sd"`, `"mean_se"`, `"mean_ci"`, `"median_iqr"`, `"median_mad"`, `"robust"`, `"five_number"`, `"quantile"`, `"mean"`, `"median"`.
-- Report table: `fmt = "{mean} ± {sd}", total = TRUE, shape = "wide"`. Placeholders: `{sd:1}` sets decimals, `{cv:1%}` gives a percentage, `{q2.5}` a percentile.
-- Count table with totals: `stats = "n", total = TRUE, shape = "wide"`.
-- Small groups: `min_n = 3` keeps n and sets the other statistics to NA.
-- Display names: `labels = c(adg = "ADG (g)")`; per-variable decimals: `digits = c(2, adg = 0)`.
+Since mintyr 0.2.4 the result is **wide** by default (0.2.3: long, `type = "common"`). `cols`, `by` and `names_from` accept names or column numbers.
+
+- Report table: `desc_stats(d, c("adg", "bf"), "farm")` gives mean ± SD with a total row. Other text: `"{mean:1} ({n})"`, `"{cv:1%}"`, `"{median:1} [{q1:1}, {q3:1}]"`; `{sd:1}` sets decimals.
+- Numbers (not rounded, no total): `stats = c("n", "mean", "sd", "q2.5")` or one preset: `"common"`, `"full"`, `"mean_sd"`, `"mean_se"`, `"mean_ci"`, `"median_iqr"`, `"median_mad"`, `"robust"`, `"five_number"`.
+- `names_from = "farm"`: groups in the columns, variables in the rows; with two `by` columns the subtotals are filled in. `names_from = NULL`: long shape.
+- Counting records (no `cols` needed): `stats = "count"` or `"{count} ({prop_row:1%})"` with `by = c("farm", "sex"), names_from = "sex"`; also `prop_col`, `prop_all`. `n` counts the non-missing values of a variable, `count` all records.
+- Options by name: `total`, `total_label`, `digits = c(2, adg = 0)`, `labels = c(adg = "ADG (g)")`, `min_n = 3`, `conf_level`, `na_rm`, `sep`, `out_type`. The older `type`, `fmt`, `probs` and `shape` still work.
 
 ```r
 top_perc(data, perc, cols, by = NULL, keep_data = FALSE,

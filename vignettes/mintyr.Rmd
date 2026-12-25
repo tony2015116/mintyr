@@ -47,8 +47,7 @@ head(raw)
 **2. Describe.** A report table per group, with a total row.
 
 ```{r}
-desc_stats(mtcars, cols = c("mpg", "hp", "wt"), by = "cyl",
-           fmt = "{mean} ± {sd}", total = TRUE, shape = "wide")
+desc_stats(mtcars, cols = c("mpg", "hp", "wt"), by = "cyl")
 ```
 
 **3. Reshape and nest.** One row per trait and group, the data in a

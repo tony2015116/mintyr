@@ -36,7 +36,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">mintyr</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.2.3</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.2.4</span>
       </span>
     </div>
 
@@ -54,7 +54,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu">
+  <ul class="dropdown-menu">
 <li>
       <a href="../articles/import-and-export.html">Import and export</a>
     </li>
@@ -99,7 +99,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu">
+  <ul class="dropdown-menu">
 <li>
       <a href="../cheatsheet.html">English</a>
     </li>
@@ -241,8 +241,7 @@ row came from.</p>
 <p><strong>2. Describe.</strong> A report table per group, with a total
 row.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/desc_stats.html">desc_stats</a></span><span class="op">(</span><span class="va">mtcars</span>, cols <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mpg"</span>, <span class="st">"hp"</span>, <span class="st">"wt"</span><span class="op">)</span>, by <span class="op">=</span> <span class="st">"cyl"</span>,</span>
-<span>           fmt <span class="op">=</span> <span class="st">"{mean} ± {sd}"</span>, total <span class="op">=</span> <span class="cn">TRUE</span>, shape <span class="op">=</span> <span class="st">"wide"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/desc_stats.html">desc_stats</a></span><span class="op">(</span><span class="va">mtcars</span>, cols <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mpg"</span>, <span class="st">"hp"</span>, <span class="st">"wt"</span><span class="op">)</span>, by <span class="op">=</span> <span class="st">"cyl"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       cyl          mpg             hp          wt</span></span>
 <span><span class="co">#&gt;    &lt;char&gt;       &lt;char&gt;         &lt;char&gt;      &lt;char&gt;</span></span>
 <span><span class="co">#&gt; 1:      4 26.66 ± 4.51  82.64 ± 20.93 2.29 ± 0.57</span></span>
@@ -283,7 +282,7 @@ input for HIBLUP or DMU.</p>
 <span><span class="va">files</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/export_nest.html">export_nest</a></span><span class="op">(</span><span class="va">nested</span>, path <span class="op">=</span> <span class="va">out</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [ export_nest ] Auto-selected nested columns: data</span></span>
 <span><span class="co">#&gt; [ export_nest ] Auto-selected grouping columns: name, am</span></span>
-<span><span class="co">#&gt; [ export_nest ] Export complete. 4 file(s) written to: /tmp/RtmpLwSdOW/by_trait</span></span>
+<span><span class="co">#&gt; [ export_nest ] Export complete. 4 file(s) written to: /tmp/RtmpOYwIiw/by_trait</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/basename.html" class="external-link">basename</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/basename.html" class="external-link">dirname</a></span><span class="op">(</span><span class="va">files</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "1" "0" "1" "0"</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">out</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>

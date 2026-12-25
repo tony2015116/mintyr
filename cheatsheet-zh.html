@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mintyr 速查表</title>
-<meta name="description" content="mintyr 0.2.3 速查表：基于 data.table 的分组数据导入、重塑与嵌套、交叉验证、描述统计和导出。">
+<meta name="description" content="mintyr 0.2.4 速查表：基于 data.table 的分组数据导入、重塑与嵌套、交叉验证、描述统计和导出。">
 <link rel="icon" href="favicon.ico">
 <style>
 :root {
@@ -218,7 +218,7 @@ footer { margin-top: 8px; color: var(--muted); font-size: 12.5px; display: flex;
 <header class="top">
   <img src="reference/figures/logo.svg" alt="mintyr logo" onerror="this.style.display='none'">
   <div>
-    <h1>mintyr 速查表 <span class="ver">v0.2.3</span></h1>
+    <h1>mintyr 速查表 <span class="ver">v0.2.4</span></h1>
     <p>基于 <code>data.table</code> 的分组与嵌套数据流程：把多个文件读入一张表，按性状 &times; 分组重塑和嵌套，在每个分组内做交叉验证和描述统计，再把每一份结果写回各自的文件。</p>
   </div>
   <nav class="links">
@@ -391,31 +391,25 @@ export_scenarios(sc, path = "gblup_runs", na = ".")</code></pre>
 <section class="panel st">
   <h2><a href="articles/descriptive-statistics.html">描述统计</a> <small>可直接用于报告</small></h2>
   <div class="fn">
-    <div class="sig"><b><a href="reference/desc_stats.html">desc_stats</a></b>(data, cols = NULL, by = NULL, type = "common", stats = NULL, total = FALSE, total_label = "Total", min_n = 1, probs = c(0, .25, .5, .75, 1), conf_level = 0.95, na_rm = TRUE, digits = NULL, fmt = NULL, labels = NULL, shape = "long", sep = "_", out_type = "dt")</div>
-    <p>按分组 &times; 变量计算统计量，百万行数据也很快。</p>
+    <div class="sig"><b><a href="reference/desc_stats.html">desc_stats</a></b>(data, cols = NULL, by = NULL, stats = "{mean} ± {sd}", names_from = "variable", ...)</div>
+    <p>按分组 &times; 变量汇总成宽表：带合计的报告文本，或纯数值。列可写名称或列号。</p>
     <table>
-      <tr><th><code>type</code></th><th>统计量</th></tr>
-      <tr><td><code>"common"</code></td><td>n min max median iqr mean sd se ci</td></tr>
-      <tr><td><code>"full"</code></td><td>+ q1 q3 mad cv skew kurt</td></tr>
-      <tr><td><code>"mean_sd"</code> / <code>"mean_se"</code> / <code>"mean_ci"</code></td><td>n、mean，以及 sd / se / ci_low、ci_high</td></tr>
-      <tr><td><code>"median_iqr"</code> / <code>"median_mad"</code></td><td>n、median，以及 iqr / mad</td></tr>
-      <tr><td><code>"robust"</code> / <code>"five_number"</code></td><td>n median iqr / n min q1 median q3 max</td></tr>
-      <tr><td><code>"quantile"</code></td><td>n 和 <code>probs</code> 指定的分位数 &rarr; <code>q5</code>, <code>q2.5</code>, &hellip;</td></tr>
+      <tr><th><code>stats</code></th><th>输出</th></tr>
+      <tr><td><code>"{mean} ± {sd}"</code></td><td>均值 ± SD，2 位小数，带合计行（默认）</td></tr>
+      <tr><td><code>"{mean:1} ({n})"</code></td><td>任意文本；<code>{sd:1}</code> 为 1 位小数，<code>{cv:1%}</code> 为百分比</td></tr>
+      <tr><td><code>c("n", "mean", "q2.5")</code></td><td>数值，不四舍五入；分位数写成 <code>q2.5</code></td></tr>
+      <tr><td><code>"mean_sd"</code></td><td>预设：另有 <code>mean_se mean_ci median_iqr median_mad robust five_number common full</code></td></tr>
+      <tr><td><code>"{count} ({prop_row:1%})"</code></td><td>记录数和比例（<code>prop_row prop_col prop_all</code>），不需要 <code>cols</code></td></tr>
     </table>
     <ul>
-      <li><code>stats = c("n", "mean", "cv")</code> &mdash; 任选并按顺序输出（还可选 <code>n_miss</code>、<code>ci_low</code>&hellip;）</li>
-      <li><code>total = TRUE</code> &mdash; 增加合计行，由<i>全部</i>记录计算；计数可相加</li>
+      <li><code>names_from = "cyl"</code> &mdash; 各组在列 &middot; <code>names_from = NULL</code> &mdash; 长格式</li>
+      <li>其他选项： <code>total</code>, <code>digits = c(2, adg = 0)</code>, <code>labels = c(adg = "ADG (g)")</code></li>
       <li><code>min_n = 3</code> &mdash; 样本不足的组保留 <code>n</code>，其他统计量为 <code>NA</code></li>
-      <li><code>digits = c(2, adg = 0)</code> &mdash; 按变量分别设置小数位</li>
-      <li><code>labels = c(adg = "ADG (g)")</code> &middot; <code>shape = "wide"</code> 输出报告用宽表</li>
     </ul>
-    <p><b><code>fmt</code> 模板：</b><code>{mean}</code>、<code>{sd:1}</code>（1 位小数）、<code>{cv:1%}</code>（百分比）、<code>{q2.5}</code>（百分位数）。</p>
-    <pre><code>desc_stats(mtcars, cols = c("mpg", "wt"),
-           by = "cyl", fmt = "{mean} ± {sd}",
-           total = TRUE, shape = "wide")
-# 计数表，带行合计和列合计
-desc_stats(iris, by = "Species", stats = "n",
-           total = TRUE, shape = "wide")</code></pre>
+    <pre><code>desc_stats(mtcars, c("mpg", "wt"), "cyl")
+desc_stats(mtcars, by = c("am", "cyl"),
+           stats = "{count} ({prop_row:1%})",
+           names_from = "cyl")</code></pre>
   </div>
   <div class="fn">
     <div class="sig"><b><a href="reference/top_perc.html">top_perc</a></b>(data, perc, cols, by = NULL, keep_data = FALSE, stats = c("n", "min", "max", "mean", "median", "sd", "se", "cv"))</div>
@@ -507,7 +501,7 @@ import_xlsx(mintyr_example("xlsx_test1.xlsx"))</code></pre>
 </main>
 
 <footer>
-  <span>mintyr 0.2.3 &middot; MIT 许可 &middot; Guo Meng</span>
+  <span>mintyr 0.2.4 &middot; MIT 许可 &middot; Guo Meng</span>
   <span><a href="https://tony2015116.github.io/mintyr/">tony2015116.github.io/mintyr</a> &middot; <a href="articles/agent-skill-zh.html">AI 智能体技能</a> &middot; <a href="https://github.com/tony2015116/mintyr/issues">反馈问题</a></span>
 </footer>
 </div>
